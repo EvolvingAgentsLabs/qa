@@ -1,0 +1,25 @@
+{
+  "name": "qa-plugin",
+  "version": "0.1.0",
+  "description": "End-to-end QA testing for web applications using Claude browser control via Playwright MCP",
+  "author": "evolvingagents",
+  "commands": ["commands/qa.md"],
+  "agents": [
+    "agents/TestOrchestratorAgent.md",
+    "agents/BrowserTestAgent.md",
+    "agents/ReportAgent.md"
+  ],
+  "skills": [
+    "skills/discover-routes.md",
+    "skills/test-navigation.md",
+    "skills/test-forms.md",
+    "skills/test-auth.md",
+    "skills/test-responsive.md"
+  ],
+  "system_files": [
+    "system_files/PlaywrightMCPTools.md",
+    "system_files/NextJSPatterns.md",
+    "system_files/ReportFormat.md",
+    "system_files/TestFlowTemplate.md"
+  ]
+}
