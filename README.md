@@ -1,13 +1,53 @@
 # QA Plugin — E2E Testing via Claude Browser Control
 
-End-to-end testing for web applications using Claude Code and Playwright MCP. Tests are defined as markdown skills that Claude executes via browser automation.
+End-to-end testing for web applications using Claude's Chrome extension with automatic Playwright crystallization. Tests are defined as markdown skills that Claude executes through real browser interaction.
+
+## Architecture: Chrome First, Crystallize to Playwright
+
+```
+                    ┌─────────────────────┐
+                    │   /qa command        │
+                    └─────────┬───────────┘
+                              │
+                    ┌─────────▼───────────┐
+                    │  Route Discovery     │
+                    │  (Glob scan)         │
+                    └─────────┬───────────┘
+                              │
+              ┌───────────────▼───────────────┐
+              │  Has crystallized Playwright?  │
+              └───┬───────────────────────┬───┘
+                  │ Yes                   │ No
+          ┌───────▼───────┐     ┌─────────▼─────────┐
+          │ Run Playwright│     │ Run Chrome         │
+          │ (fast, CI)    │     │ Extension (primary)│
+          └───┬───────┬───┘     └─────────┬─────────┘
+              │       │                   │
+          Pass│   Fail│               Pass│
+              │       │                   │
+              │  ┌────▼────────┐    ┌─────▼──────────┐
+              │  │ Fallback to │    │ Crystallize to  │
+              │  │ Chrome ext  │    │ Playwright      │
+              │  └──┬──────┬──┘    └─────────────────┘
+              │     │      │
+              │ Pass│  Fail│
+              │     │      │
+              │  ┌──▼───┐  │
+              │  │Re-   │  │
+              │  │cryst.│  │
+              │  └──────┘  │
+              │            │
+          ┌───▼────────────▼───┐
+          │   Report Agent     │
+          └────────────────────┘
+```
 
 ## Quick Start
 
-1. Install the plugin in your project
-2. Ensure Playwright MCP is configured (the plugin will prompt you if not)
-3. Start your dev server
-4. Run `/qa` from Claude Code
+1. Install the [Claude in Chrome extension](https://chromewebstore.google.com/detail/claude/fcoeoabgfenejglbffodgkkbkcdhcgfn) (v1.0.36+)
+2. Start your dev server
+3. Start Claude Code with Chrome: `claude --chrome`
+4. Run `/qa`
 
 ## Usage
 
@@ -35,18 +75,36 @@ Reports are generated in `qa-reports/`:
 
 ```
 qa-reports/
-├── routes.json          # Discovered routes
-├── summary.md           # Pass/fail summary
-├── screenshots/         # Captured screenshots
-└── flows/               # Per-flow detailed reports
+├── routes.json              # Discovered routes
+├── summary.md               # Pass/fail summary
+├── crystallization.json     # Crystallization status
+├── screenshots/             # Captured screenshots
+├── flows/                   # Per-flow detailed reports
+└── playwright/              # Crystallized Playwright scripts
+    ├── playwright.config.ts
+    ├── navigation.spec.ts
+    ├── forms.spec.ts
+    └── ...
 ```
+
+## Running Crystallized Tests (CI/CD)
+
+Once tests are crystallized, run them without Claude:
+
+```bash
+npx playwright test qa-reports/playwright/
+```
+
+If a Playwright test fails in CI, re-run `/qa` locally — Claude will re-test with Chrome and re-crystallize.
 
 ## Adding Custom Tests
 
-Copy `system_files/TestFlowTemplate.md` to `skills/test-your-flow.md` and customize the steps. The template includes the required YAML frontmatter and step structure.
+Copy `system_files/TestFlowTemplate.md` to `skills/test-your-flow.md` and customize the steps.
 
 ## Requirements
 
-- Claude Code with Playwright MCP server configured
-- Node.js (for npx to run Playwright MCP)
+- Claude Code v2.0.73+ with `--chrome` flag
+- Claude in Chrome extension v1.0.36+
+- Google Chrome or Microsoft Edge
 - A running dev server for the target application
+- (Optional) `@playwright/test` for running crystallized scripts

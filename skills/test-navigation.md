@@ -2,12 +2,14 @@
 name: test-navigation
 description: Test that all discovered pages load without errors, check for 404s, and verify internal links
 category: navigation
-requires_mcp:
-  - browser_navigate
-  - browser_snapshot
-  - browser_take_screenshot
-  - browser_console_messages
-  - browser_click
+chrome_tools:
+  - navigate
+  - screenshot
+  - get_console_logs
+  - get_page_content
+  - click
+  - go_back
+crystallizable: true
 triggers:
   - "Always runs as part of the full test suite"
 ---
@@ -16,10 +18,13 @@ triggers:
 
 Test every discovered page route to verify it loads without errors, has no JavaScript exceptions, and internal links work correctly.
 
+**Testing method**: Claude Chrome extension (primary). Trace is recorded for Playwright crystallization.
+
 ## Prerequisites
 
 - `qa-reports/routes.json` must exist (run `discover-routes` first)
 - Dev server must be running on the base URL
+- Chrome extension must be connected (`/chrome`)
 
 ## Steps
 
@@ -36,47 +41,60 @@ Filter to testable routes:
 
 For each testable route:
 
-1. **Navigate**: `browser_navigate({ url: "{base_url}{route_path}" })`
+1. **Navigate**: Use Chrome extension `navigate` to go to `{base_url}{route_path}`
 
-2. **Snapshot**: `browser_snapshot()` — Verify page rendered (DOM has content beyond just `<html>` shell)
+2. **Screenshot**: Capture a `screenshot` — visually verify the page rendered correctly:
+   - Page has visible content (not blank)
+   - No error messages or stack traces visible
+   - Layout appears reasonable
 
-3. **Console Check**: `browser_console_messages()` — Record any error-level messages
+3. **Console Check**: `get_console_logs` — Record any error-level messages
 
-4. **Screenshot**: `browser_take_screenshot()` — Capture the page state
-   - Save as `navigation-{page_name}-{step}.png`
+4. **Page Content**: `get_page_content` — Verify meaningful content exists
 
 5. **Assert**:
-   - Page DOM snapshot is non-empty (has meaningful content)
+   - Page renders with visible content (verify via screenshot)
    - No uncaught JavaScript errors in console
-   - Page is not a 404/500 error page (check for error indicators in DOM)
+   - Page is not a 404/500 error page
+
+6. **Record Trace**: Log the navigation action with page URL and title for crystallization
 
 ### Step 3: Test 404 Handling
 
 1. Navigate to a known non-existent route: `{base_url}/this-page-does-not-exist-qa-test`
-2. Snapshot the page
+2. Screenshot the result
 3. **Assert**: The app shows a proper 404 page (not a blank page or crash)
-4. Screenshot the 404 page
+4. Check console for errors
 
 ### Step 4: Test Internal Links
 
 For the home page (or first 3 pages):
 
 1. Navigate to the page
-2. Snapshot to find all links (`<a>` elements with `href` starting with `/`)
-3. For each internal link (up to 5 per page):
-   - Click the link using `browser_click`
-   - Snapshot the resulting page
-   - **Assert**: Navigation occurred (URL changed or content changed)
+2. Screenshot and examine for links visually
+3. Use `get_page_content` to find internal links (hrefs starting with `/`)
+4. For each internal link (up to 5 per page):
+   - Click the link using `click` (describe the link text)
+   - Screenshot the resulting page
+   - **Assert**: Navigation occurred (page content changed)
    - **Assert**: No console errors on the new page
-4. Use `browser_go_back` to return to the original page after each link test
+   - **Record Trace**: Log the click action with selector info for crystallization
+5. Use `go_back` to return to the original page after each link test
 
-### Step 5: Record Results
+### Step 5: Gather Selector Info for Crystallization
+
+For each element interacted with, try to identify stable selectors:
+- Use `evaluate_javascript("document.querySelector('a[href=\"/about\"]')?.getAttribute('data-testid')")` to check for test IDs
+- Note the link text, ARIA role, and href for selector stabilization
+
+### Step 6: Record Results
 
 Compile all step results into the structured format:
 
 ```json
 {
   "flow": "navigation",
+  "method": "chrome_extension",
   "steps_total": "<count>",
   "steps_passed": "<count>",
   "steps_failed": "<count>",
@@ -86,8 +104,11 @@ Compile all step results into the structured format:
 }
 ```
 
+Also compile the interaction trace for crystallization.
+
 ## Error Handling
 
 - If a page times out, mark it as FAIL and continue to the next page
 - If a page returns 500, capture the error page screenshot and continue
 - If navigation fails entirely (network error), log the error and skip remaining steps for that page
+- If Chrome extension disconnects mid-test, prompt user to `/chrome` and resume

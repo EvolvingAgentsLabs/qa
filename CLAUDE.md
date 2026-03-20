@@ -2,43 +2,73 @@
 
 ## Overview
 
-This plugin provides end-to-end testing for web applications using Claude's browser control via Playwright MCP. Each test flow is a markdown skill that instructs Claude how to test specific functionality.
+This plugin provides end-to-end testing for web applications using a **three-phase architecture**:
+
+1. **Chrome Extension (Primary)** — Claude tests pages using the Claude in Chrome extension for intelligent, adaptive exploration
+2. **Crystallization** — Successful Chrome tests are analyzed and converted to Playwright scripts for repeatable CI automation
+3. **Fallback Loop** — If crystallized Playwright tests fail (e.g., page was updated), Claude re-tests with the Chrome extension and re-crystallizes
 
 ## Prerequisites
 
-### Playwright MCP Server
+### Claude in Chrome Extension (Required)
 
-The target project must have a `.mcp.json` file configuring the Playwright MCP server. If missing, create it:
+The primary testing engine. Install from:
+- [Chrome Web Store](https://chromewebstore.google.com/detail/claude/fcoeoabgfenejglbffodgkkbkcdhcgfn) (v1.0.36+)
+- Works with Google Chrome and Microsoft Edge
 
-```json
-{
-  "mcpServers": {
-    "playwright": {
-      "command": "npx",
-      "args": ["@playwright/mcp@latest"],
-      "env": {
-        "DISPLAY": ":1"
-      }
-    }
-  }
-}
+Enable in Claude Code:
+```bash
+claude --chrome        # Start with Chrome flag
+# or
+/chrome                # Enable from within a session
 ```
 
-For headed mode (visible browser), use:
-```json
-{
-  "mcpServers": {
-    "playwright": {
-      "command": "npx",
-      "args": ["@playwright/mcp@latest", "--headless=false"]
-    }
-  }
-}
+### Playwright (Optional — for Crystallization)
+
+Only needed if you want to crystallize tests for CI/CD. The plugin handles this automatically when crystallizing.
+
+If you want to run crystallized tests manually:
+```bash
+npm install -D @playwright/test
+npx playwright install
 ```
 
 ### Dev Server
 
 The application's dev server must be running before tests execute. The plugin checks for a server on `localhost:3000` by default. If using a different port, pass it as an argument.
+
+## Three-Phase Architecture
+
+### Phase 1: Chrome Extension Testing (Exploratory)
+
+Claude uses the Chrome extension to browse your app like a real user:
+- Navigates pages, clicks elements, fills forms
+- Sees the actual rendered page (not just DOM snapshots)
+- Shares your browser's login state — test authenticated pages naturally
+- Adapts when UI changes — Claude "sees" the page and adjusts
+- Captures screenshots and console logs as evidence
+
+**Why Chrome first?** Chrome extension tests are resilient to UI changes because Claude uses visual understanding and natural language element descriptions rather than brittle CSS selectors.
+
+### Phase 2: Crystallization (Playwright Codegen)
+
+After a Chrome test passes, the CrystallizationAgent analyzes the test trace and generates a Playwright script:
+- Maps text-based element descriptions to stable selectors (`data-testid`, ARIA roles)
+- Converts navigation and interaction steps to Playwright API calls
+- Preserves assertions and screenshot capture points
+- Saves scripts to `qa-reports/playwright/`
+
+**Why crystallize?** Playwright scripts run headlessly in CI/CD without Claude. They're fast, deterministic, and free.
+
+### Phase 3: Fallback Loop
+
+When running subsequent QA passes:
+1. Check if crystallized Playwright tests exist for a flow
+2. Run the Playwright script first (fast, no Claude needed)
+3. If Playwright passes → flow is green, move on
+4. If Playwright fails → fall back to Chrome extension re-test
+5. If Chrome extension passes → re-crystallize with updated selectors
+6. If Chrome extension also fails → genuine regression, report it
 
 ## Conventions
 
@@ -49,15 +79,18 @@ All test reports are written to `qa-reports/` in the project root:
 - `qa-reports/summary.md` — Aggregate pass/fail summary
 - `qa-reports/screenshots/` — All captured screenshots
 - `qa-reports/flows/` — Per-flow detailed reports
+- `qa-reports/playwright/` — Crystallized Playwright scripts
+- `qa-reports/crystallization.json` — Crystallization status manifest
 
-### Test Flow Execution
+### Test Flow Execution (Chrome Extension)
 
-When executing test flows:
-1. Always take a `browser_snapshot` after navigation to verify DOM state
-2. Always check `browser_console_messages` for JavaScript errors after page loads
-3. Capture `browser_take_screenshot` on any assertion failure
+When executing test flows via Chrome extension:
+1. Always take a `screenshot` after navigation to verify visual state
+2. Always check `get_console_logs` for JavaScript errors after page loads
+3. Capture `screenshot` on any assertion failure
 4. Use descriptive screenshot names: `{flow}-{page}-{step}.png`
-5. Log all errors with selector context and page URL
+5. Log all errors with element context and page URL
+6. Record the interaction trace for crystallization
 
 ### Adding Custom Test Flows
 
@@ -66,6 +99,7 @@ Use `system_files/TestFlowTemplate.md` as a starting point. Create new skills in
 ### Error Handling
 
 - If a page fails to load, log the error and continue to the next page
-- If a selector is not found, wait up to 5 seconds before marking as failure
+- If an element is not found, describe what was expected and capture a screenshot
 - If the dev server is not running, abort with a clear error message
 - Never let a single test failure stop the entire suite
+- If Chrome extension disconnects, prompt user to run `/chrome` to reconnect

@@ -1,6 +1,8 @@
 # Playwright MCP Tools Reference
 
-Complete reference for all browser automation tools available via the Playwright MCP server (`@playwright/mcp@latest`).
+Reference for Playwright MCP tools used as the **crystallization target**. Chrome extension tests are converted to Playwright scripts using these APIs for CI/CD automation.
+
+The Playwright MCP server (`@playwright/mcp@latest`) can also be used directly if Chrome extension is unavailable.
 
 ## Navigation
 
