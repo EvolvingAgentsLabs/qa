@@ -9,7 +9,9 @@ triggers:
 
 # Skill: Discover Routes
 
-Scan the current project for Next.js routes and output a structured manifest at `qa-reports/routes.json`.
+Scan the current project for Next.js routes and output a structured manifest at `{run_dir}/routes.json`.
+
+**Note**: The `run_dir` path (e.g., `qa-reports/runs/2026-03-21_14-30-00`) is provided by the orchestrator. All output files go into the run directory.
 
 ## Steps
 
@@ -71,7 +73,7 @@ Extract the API path from file path.
 
 ### Step 5: Generate Manifest
 
-Create `qa-reports/routes.json` with the following structure:
+Create `{run_dir}/routes.json` with the following structure:
 
 ```json
 {
@@ -103,19 +105,20 @@ Create `qa-reports/routes.json` with the following structure:
 }
 ```
 
-### Step 6: Create Output Directory
+### Step 6: Create Output Directories
 
-Ensure the output directories exist:
+Ensure the run output directories exist:
 ```
-mkdir -p qa-reports/screenshots
-mkdir -p qa-reports/flows
+mkdir -p {run_dir}/screenshots
+mkdir -p {run_dir}/flows
+mkdir -p {run_dir}/issues
 ```
 
-Write the manifest to `qa-reports/routes.json`.
+Write the manifest to `{run_dir}/routes.json`.
 
 ## Output
 
-The route manifest at `qa-reports/routes.json`. Print a summary to the user:
+The route manifest at `{run_dir}/routes.json`. Print a summary to the user:
 
 ```
 Route Discovery Complete
@@ -126,5 +129,5 @@ API routes found: 5
 Dynamic routes: 3
 Route groups: 1
 
-Manifest written to qa-reports/routes.json
+Manifest written to {run_dir}/routes.json
 ```

@@ -14,14 +14,14 @@ Analyze application source code for security vulnerabilities. Follow the pattern
 
 ## Inputs
 
-- `routes_manifest`: Parsed `qa-reports/routes.json` with source file paths
+- `routes_manifest`: Parsed `{run_dir}/routes.json` with source file paths
 - `source_dirs`: Directories to scan (e.g., `lib/`, `src/`, `components/`, `utils/`, `app/`, `pages/`)
 
 ## Steps
 
 ### Step 1: Identify Source Files
 
-1. Read `qa-reports/routes.json` and collect all `source_file` paths from routes and API routes
+1. Read `{run_dir}/routes.json` and collect all `source_file` paths from routes and API routes
 2. Glob for additional source files:
    - `lib/**/*.{ts,tsx,js,jsx}`
    - `src/**/*.{ts,tsx,js,jsx}`

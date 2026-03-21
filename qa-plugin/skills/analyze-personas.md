@@ -14,7 +14,7 @@ Analyze application source code to identify the main user persona types, then ge
 
 ## Inputs
 
-- `routes_manifest`: Parsed `qa-reports/routes.json` with source file paths and route structure
+- `routes_manifest`: Parsed `{run_dir}/routes.json` with source file paths and route structure
 - `source_files`: File list from the security/functional analysis phase (already collected)
 - `security_findings`: Security findings (to understand auth/permission patterns already detected)
 - `functional_findings`: Functional findings (to understand UI conditional patterns already detected)
@@ -151,9 +151,20 @@ Deduplicate and consolidate all signals into a list of persona types:
 - `medium` — 1 strong signal or 2+ weak signals
 - `low` — Only inferred from patterns (no explicit definition)
 
-### Step 6: Apply Fallback Personas
+### Step 6: Always Generate Visitor Personas
 
-If NO role system is detected (no auth, no roles, simple public site), add **universal personas** based on user intent:
+**Always** generate `visitor` type personas, regardless of whether a role system was detected. Every application has unauthenticated visitors, and visitor personas require NO authentication to test.
+
+| Type | Description | Accessible Routes | Auth Required |
+|------|-------------|-------------------|---------------|
+| `visitor` | Unauthenticated user browsing public pages, evaluating whether to register | All public routes (/, /login, /signup, /terms, /changelog, etc.) | No |
+
+Generate 3 visitor instances with different behavioral profiles:
+- `visitor-1`: Methodical — reads privacy policy, terms, checks features before signing up
+- `visitor-2`: Impatient — goes directly to signup, skips reading, wants to register fast
+- `visitor-3`: Exploratory — tests language switching, tries protected routes, explores edge cases
+
+**In addition**, if NO role system is detected (no auth, no roles, simple public site), add:
 
 | Type | Description | Accessible Routes |
 |------|-------------|-------------------|
@@ -161,7 +172,7 @@ If NO role system is detected (no auth, no roles, simple public site), add **uni
 | `returning_user` | Experienced user with a goal | All public routes, bookmarked pages |
 | `power_user` | Advanced user testing limits | All public routes, keyboard nav |
 
-These are also added alongside role-based personas for apps WITH auth (every app has visitors).
+**Key**: Visitor personas are the safety net — they always execute, even without auth credentials, providing guaranteed persona test coverage on every run.
 
 ### Step 7: Generate 3 Persona Instances Per Type
 
@@ -238,7 +249,7 @@ Produce the persona analysis output:
 }
 ```
 
-Save to `qa-reports/personas.json`.
+Save to `{run_dir}/personas.json`.
 
 ## Output
 
@@ -273,5 +284,5 @@ Persona types identified: 3
     Instances: Casey Smith (methodical), Dana Park (impatient), Riley Jones (exploratory)
 
 Total persona test flows: 9
-Full results: qa-reports/personas.json
+Full results: {run_dir}/personas.json
 ```

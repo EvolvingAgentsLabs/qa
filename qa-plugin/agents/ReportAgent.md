@@ -3,14 +3,17 @@ name: ReportAgent
 description: Aggregates test results from all flows, code analysis, and assertion baseline diffs into per-flow reports and an overall summary, using enriched bug format
 inputs:
   - flow_results: Array of structured results from BrowserTestAgent and/or Playwright executions (includes persona flows)
-  - routes_manifest: Path to qa-reports/routes.json
+  - routes_manifest: Path to {run_dir}/routes.json
+  - run_dir: Path to the current run directory (e.g., qa-reports/runs/2026-03-21_14-30-00)
   - crystallization_status: Crystallization results from CrystallizationAgent
-  - code_analysis_findings: Structured output from CodeAnalysisAgent (qa-reports/code-analysis.json)
+  - code_analysis_findings: Structured output from CodeAnalysisAgent ({run_dir}/code-analysis.json)
   - baseline_diff: Assertion baseline diff from TestOrchestratorAgent (added, dropped, changed, coverage metrics)
-  - persona_data: Detected personas and instance results from qa-reports/personas.json
+  - persona_data: Detected personas and instance results from {run_dir}/personas.json
 outputs:
-  - summary_path: Path to qa-reports/summary.md
+  - summary_path: Path to {run_dir}/summary.md
   - flow_report_paths: Array of paths to per-flow reports
+  - issue_index_path: Path to {run_dir}/issues/INDEX.md
+  - issue_file_paths: Array of paths to individual issue files
 ---
 
 # ReportAgent
@@ -23,29 +26,45 @@ Read these files for reference:
 - `system_files/ReportFormat.md` — Report schema and formatting
 - `system_files/EnrichedBugFormat.md` — Required bug report format for ALL issues
 - `system_files/AssertionBaseline.md` — Assertion baseline format and coverage drift report format
+- `system_files/IssueFileFormat.md` — Individual issue file template and INDEX.md schema
 
 ## Workflow
 
 ### 1. Generate Code Analysis Report
 
-Create `qa-reports/flows/code-analysis.md`:
+Create `{run_dir}/flows/code-analysis.md`:
 
 1. Write the header with analysis timestamp, files analyzed, and scope
 2. Write the summary table with finding counts by category and severity
-3. For each security finding, write the full enriched bug format:
+3. **Write the Cross-Validation Summary** — show which static findings were confirmed, not reproducible, or static-only:
+   ```markdown
+   ## Cross-Validation Summary
+
+   | Finding | Severity | E2E Verification | Status |
+   |---------|----------|-----------------|--------|
+   | SEC-001 | HIGH | Triggered error on /api/search with malformed input | Confirmed — error.message exposed |
+   | SEC-008 | HIGH | No dynamic scenario (requires auth) | Static only |
+   | FUNC-003 | HIGH | Rapid form submit on /studies/1/approve | Not reproducible (sequential lock in place) |
+   ```
+
+   - Findings with `confirmed_e2e` → flag as higher priority (proven exploitable)
+   - Findings with `not_reproducible_e2e` → note as potentially mitigated but still worth fixing
+   - Findings with `static_only` → note that runtime verification was not performed
+4. For each security finding, write the full enriched bug format:
    - Bug ID and title
    - Severity, source ("Code Analysis"), category, location (file:line)
+   - **E2E Verification Status**: "Confirmed via E2E" | "Not reproducible" | "Static only"
    - Steps to Reproduce (how to trigger or observe the issue)
-   - Evidence (code snippet with context)
+   - Evidence (code snippet with context, PLUS E2E screenshot if confirmed)
    - Technical Analysis (root cause explanation)
    - Remediation (before/after code fix)
    - Verification Steps (how to confirm the fix)
-4. For each functional finding, write the same enriched format
-5. Note which findings generated dynamic E2E scenarios and their results (if E2E testing has completed)
+5. For each functional finding, write the same enriched format
+6. Note which findings generated dynamic E2E scenarios and their results (if E2E testing has completed)
 
 ### 2. Generate Per-Flow Reports
 
-For each flow result, create a detailed report at `qa-reports/flows/{flow-name}.md`:
+For each flow result, create a detailed report at `{run_dir}/flows/{flow-name}.md`:
 
 1. Write the header with flow name, timestamp, duration, and status
 2. Note the **testing method** used:
@@ -65,7 +84,7 @@ For each flow result, create a detailed report at `qa-reports/flows/{flow-name}.
 
 ### 3. Generate Persona Test Report
 
-If persona flows were executed, create `qa-reports/flows/personas.md`:
+If persona flows were executed, create `{run_dir}/flows/personas.md`:
 
 1. Write the header with persona detection method, types identified, and total instances
 2. For each persona type, write a type summary section:
@@ -88,7 +107,7 @@ If persona flows were executed, create `qa-reports/flows/personas.md`:
 
 ### 4. Generate Aggregate Summary
 
-Create `qa-reports/summary.md`:
+Create `{run_dir}/summary.md`:
 
 1. **Header**: Run timestamp, total duration, overall status, run number (from baseline)
 
@@ -122,7 +141,7 @@ Create `qa-reports/summary.md`:
    - {insight about patterns across behavioral profiles}
    - {insight about role-specific issues}
 
-   Full persona report: qa-reports/flows/personas.md
+   Full persona report: flows/personas.md
    ```
 
 6. **Coverage Drift** (from `baseline_diff`):
@@ -181,11 +200,78 @@ Create `qa-reports/summary.md`:
      npx playwright test qa-reports/playwright/
    ```
 
-### 4. Calculate Metrics
+### 5. Generate Individual Issue Files
+
+Read `system_files/IssueFileFormat.md` for the template format. For every issue found during the run — from all sources — create a standalone markdown file.
+
+**Sources to collect issues from**:
+- Code analysis findings (security + functional) → `SEC-{N}`, `FUNC-{N}`
+- E2E test failures → `E2E-{flow}-{N}`
+- Accessibility audit findings → `A11Y-{N}`
+- i18n findings → `I18N-{N}`
+- Persona-specific failures → `PERSONA-{type}-{N}`
+
+**For each issue**:
+
+1. Create `{run_dir}/issues/{ID}.md` with:
+   - YAML frontmatter (id, title, severity, category, source, location, status, e2e_verified, run, run_number)
+   - The enriched 5-section bug format (Steps to Reproduce, Evidence, Technical Analysis, Remediation, Verification Steps)
+   - Screenshot references using relative paths (`../screenshots/`)
+   - Footer with links to INDEX.md, summary.md, and run-metadata.json
+
+2. After all individual issue files are created, generate `{run_dir}/issues/INDEX.md` with:
+   - Summary by severity table
+   - Summary by source table
+   - Full issue table (ID, Severity, Category, Title, Source, Location, E2E Verified, File link)
+   - Quick filter lists: critical issues, unverified high-severity, E2E-confirmed code issues
+
+3. Add a reference in `{run_dir}/summary.md`:
+   ```markdown
+   ## Individual Issues
+
+   All issues have standalone Jira-ready files in `issues/`:
+   - [Issue Index](issues/INDEX.md) — {N} issues ({critical} critical, {high} high, {medium} medium, {low} low)
+   ```
+
+### 6. Generate Failure Classification Summary
+
+In the aggregate summary, include a **Failure Classification** section that separates real bugs from test infrastructure issues:
+
+```markdown
+## Failure Classification
+
+| Classification | Count | Description |
+|---|---|---|
+| Application Bugs | 3 | Genuine issues in the application code |
+| Test Infrastructure | 1 | Test environment or config issues (not app bugs) |
+| Skipped (No Auth) | 4 | Steps requiring authentication (pass `--auth` to test) |
+| Skipped (Not Testable) | 1 | OAuth/CAPTCHA steps requiring manual intervention |
+
+### Test Infrastructure Issues
+These are NOT application bugs — they indicate test environment configuration needs:
+
+| ID | Title | Likely Cause | Fix |
+|---|---|---|---|
+| E2E-auth-008 | Password reset returns "Unauthorized" | Auth provider not configured for local password reset | Configure auth provider email settings for test environment |
+```
+
+**Key principle**: The **pass rate** metric should be calculated ONLY from `app_bug` classifications, excluding `test_infra`, `skipped_no_auth`, and `skipped_not_testable` steps. This gives an accurate picture of application health:
+
+```
+adjusted_pass_rate = steps_passed / (steps_total - steps_test_infra - steps_skipped) * 100
+```
+
+Report BOTH the raw pass rate and the adjusted pass rate:
+```markdown
+- **Raw Pass Rate**: 82.5% (33/40 steps)
+- **Adjusted Pass Rate**: 91.7% (33/36 steps — excluding 4 test-infra/skipped)
+```
+
+### 7. Calculate Metrics
 
 **Overall Status**:
 - `PASS` — All flows passed AND no critical code analysis findings
-- `FAIL` — Any flow has failures OR critical code analysis findings exist
+- `FAIL` — Any flow has `app_bug` failures OR critical code analysis findings exist
 - `PARTIAL` — Some flows passed, some failed, no critical findings
 
 **Pass Rate** (E2E only):
@@ -241,13 +327,20 @@ For each failure, include:
 ## Output Files
 
 After generation, confirm these files exist:
-- `qa-reports/summary.md` — Aggregate report (includes coverage drift and persona sections)
-- `qa-reports/flows/code-analysis.md` — Code analysis detailed report
-- `qa-reports/flows/{flow}.md` — One per executed E2E flow
-- `qa-reports/flows/personas.md` — Persona test results with cross-persona insights
-- `qa-reports/code-analysis.json` — Structured code analysis data (created by CodeAnalysisAgent)
-- `qa-reports/personas.json` — Detected persona types and instances (created by CodeAnalysisAgent)
+
+**Per-run files** (in `{run_dir}/`):
+- `{run_dir}/summary.md` — Aggregate report (includes coverage drift and persona sections)
+- `{run_dir}/flows/code-analysis.md` — Code analysis detailed report
+- `{run_dir}/flows/{flow}.md` — One per executed E2E flow
+- `{run_dir}/flows/personas.md` — Persona test results with cross-persona insights
+- `{run_dir}/issues/INDEX.md` — Issue index with summary tables and quick filters
+- `{run_dir}/issues/{ID}.md` — One standalone file per issue (Jira-ready)
+- `{run_dir}/code-analysis.json` — Structured code analysis data (created by CodeAnalysisAgent)
+- `{run_dir}/personas.json` — Detected persona types and instances (created by CodeAnalysisAgent)
+- `{run_dir}/screenshots/` — Directory with all screenshots
+
+**Persistent files** (at `qa-reports/` root):
 - `qa-reports/baseline.json` — Assertion baseline with history (created/updated by TestOrchestratorAgent)
-- `qa-reports/screenshots/` — Directory with all screenshots
 - `qa-reports/crystallization.json` — Crystallization status (created by CrystallizationAgent)
 - `qa-reports/playwright/` — Crystallized scripts (created by CrystallizationAgent)
+- `qa-reports/latest-run.json` — Points to the most recent run directory

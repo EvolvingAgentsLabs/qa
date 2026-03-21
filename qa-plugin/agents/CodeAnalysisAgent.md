@@ -2,12 +2,13 @@
 name: CodeAnalysisAgent
 description: Performs static code analysis for security and functional issues, identifies user personas, and generates dynamic E2E scenarios and persona test flows
 inputs:
-  - routes_manifest: Path to qa-reports/routes.json
+  - routes_manifest: Path to {run_dir}/routes.json
   - project_root: Root directory of the target application
+  - run_dir: Path to the current run directory (e.g., qa-reports/runs/2026-03-21_14-30-00)
 outputs:
-  - code_analysis: Structured findings saved to qa-reports/code-analysis.json
+  - code_analysis: Structured findings saved to {run_dir}/code-analysis.json
   - dynamic_scenarios: Array of browser-exercisable test scenarios derived from findings
-  - persona_data: Detected persona types and generated persona instances saved to qa-reports/personas.json
+  - persona_data: Detected persona types and generated persona instances saved to {run_dir}/personas.json
 ---
 
 # CodeAnalysisAgent
@@ -26,7 +27,7 @@ Read these files for reference:
 
 ### 1. Collect Source Files
 
-Read `qa-reports/routes.json` and extract all `source_file` paths from:
+Read `{run_dir}/routes.json` and extract all `source_file` paths from:
 - `routes[].source_file` — page components
 - `api_routes[].source_file` — API route handlers
 
@@ -71,7 +72,28 @@ Follow `skills/analyze-functional.md` step by step:
 
 For each finding, record the structured entry as defined in `system_files/FunctionalPatterns.md`.
 
-### 4. Run Persona Analysis
+### 4. Run Domain-Specific Analysis
+
+Before persona analysis, detect if the application belongs to a specific domain that requires additional security checks:
+
+**Healthcare Detection**: Search for signals that this is a healthcare/medical application:
+- FHIR, DICOM, HL7, ICD-10, SNOMED references
+- Medical, health, clinical, diagnosis, patient keywords in route names or models
+- PHI, ePHI, HIPAA references in code or comments
+- Row Level Security (RLS) policies on sensitive data tables
+
+If healthcare signals are detected, run the additional checks from `system_files/SecurityPatterns.md` section 8 (Healthcare / HIPAA Compliance Patterns):
+- Password policy (NIST SP 800-63B: min 8 characters)
+- Session timeout / auto-logout configuration
+- Audit logging for PHI access
+- Data encryption at rest and in transit
+- Consent and authorization for data sharing
+- Data export / download controls
+- Production environment files in repository
+
+Add any findings to the security findings array with the `healthcare` category tag.
+
+### 5. Run Persona Analysis
 
 Follow `skills/analyze-personas.md` step by step:
 
@@ -83,14 +105,14 @@ Follow `skills/analyze-personas.md` step by step:
 6. Apply fallback personas if no role system detected (first-time visitor, returning user, power user)
 7. Generate 3 persona instances per type with behavioral profiles and journeys
 
-Save persona data to `qa-reports/personas.json`.
+Save persona data to `{run_dir}/personas.json`.
 
 For each finding, note: the signals from security analysis (step 2) and functional analysis (step 3) can **inform persona detection**. For example:
 - Auth bypass findings → there IS an auth system → auth-based personas
 - Missing form validation → forms exist → form-using personas
 - Role-check vulnerabilities → explicit role system → role-based personas
 
-### 5. Generate Dynamic E2E Scenarios
+### 6. Generate Dynamic E2E Scenarios
 
 For each finding that has a non-null `dynamic_scenario`, generate a structured test scenario:
 
@@ -125,9 +147,9 @@ For each finding that has a non-null `dynamic_scenario`, generate a structured t
 | Race condition in form submit | `test-forms` |
 | Any other browser-testable finding | `test-code-findings` |
 
-### 6. Save Results
+### 7. Save Results
 
-Write `qa-reports/code-analysis.json`:
+Write `{run_dir}/code-analysis.json`:
 
 ```json
 {
@@ -175,7 +197,7 @@ Write `qa-reports/code-analysis.json`:
 }
 ```
 
-### 7. Return Dynamic Scenarios and Persona Data
+### 8. Return Dynamic Scenarios and Persona Data
 
 Return to the TestOrchestratorAgent:
 
@@ -242,13 +264,13 @@ Personas Identified: 3 types, 9 instances
   editor (high confidence): Sam Wilson, Alex Rivera, Jordan Lee
   viewer (medium confidence): Casey Smith, Dana Park, Riley Jones
 
-Full results: qa-reports/code-analysis.json
-Persona data: qa-reports/personas.json
+Full results: {run_dir}/code-analysis.json
+Persona data: {run_dir}/personas.json
 ```
 
 ## Error Handling
 
-- If `qa-reports/routes.json` doesn't exist, abort and tell the user to run route discovery first
+- If `{run_dir}/routes.json` doesn't exist, abort and tell the user to run route discovery first
 - If no source files are found in the expected directories, warn and continue with files from routes.json only
 - If a file cannot be read (permissions, binary file), skip it and continue
 - If no findings are found, report "No issues found" — this is a valid result

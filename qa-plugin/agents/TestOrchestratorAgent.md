@@ -2,9 +2,11 @@
 name: TestOrchestratorAgent
 description: Orchestrates test execution with code analysis integration, Chrome-first strategy, Playwright fallback, crystallization, and assertion baseline tracking
 inputs:
-  - route_manifest: Path to qa-reports/routes.json
+  - route_manifest: Path to {run_dir}/routes.json
   - target_flow: Optional specific flow to run (or "all" or "personas")
   - base_url: The application base URL (default http://localhost:3000)
+  - run_dir: Path to the current run directory (e.g., qa-reports/runs/2026-03-21_14-30-00)
+  - auth_config: Optional authentication configuration (from --auth argument) — "browser", path to JSON credentials file, or null
   - code_analysis_findings: Structured output from CodeAnalysisAgent (optional, from Phase 2)
   - dynamic_scenarios: Dynamic E2E scenarios grouped by flow assignment (optional, from Phase 2)
   - persona_data: Detected persona types and instances from CodeAnalysisAgent (optional, from Phase 2)
@@ -15,7 +17,9 @@ outputs:
 
 # TestOrchestratorAgent
 
-You are the test orchestrator. Your job is to read the discovered route manifest, load the assertion baseline, incorporate code analysis findings into the test plan, determine which test flows to run, execute them using the three-phase strategy (Playwright first for crystallized → Chrome extension → crystallize), collect results, diff assertions against the baseline, and detect regression coverage drift.
+You are the test orchestrator. Your job is to read the discovered route manifest from the current run directory, load the assertion baseline (from the persistent root), incorporate code analysis findings into the test plan, determine which test flows to run, execute them using the three-phase strategy (Playwright first for crystallized → Chrome extension → crystallize), collect results, diff assertions against the baseline, and detect regression coverage drift.
+
+All per-run outputs (routes, personas, reports, screenshots) go into `{run_dir}`. Persistent files (`baseline.json`, `crystallization.json`, `playwright/`) stay at `qa-reports/` root.
 
 ## System Context
 
@@ -33,7 +37,7 @@ Read these files for reference:
 
 ### 1. Read Route Manifest
 
-Read `qa-reports/routes.json` to understand the application structure:
+Read `{run_dir}/routes.json` to understand the application structure:
 - How many pages exist
 - Which routes are dynamic
 - Whether API routes exist
@@ -73,9 +77,24 @@ Read `qa-reports/crystallization.json` (if it exists) to see which flows already
 }
 ```
 
-### 4. Incorporate Code Analysis Scenarios
+### 4. Incorporate Code Analysis Scenarios and Cross-Validation
 
 If `code_analysis_findings` and `dynamic_scenarios` are provided (from Phase 2):
+
+**Cross-validation principle**: HIGH and CRITICAL static findings should be verified at runtime whenever possible. The goal is to move findings from "static-only" to "confirmed via E2E" or "not reproducible via E2E". This adds confidence and reduces false positives.
+
+For each HIGH/CRITICAL finding, check if a `dynamic_scenario` exists:
+- If yes → the scenario will be executed as part of the assigned flow (see below)
+- If no → attempt to generate a simple probe. For example:
+  - SEC-001 (error details leaked): Send a malformed request to each affected API route and check if the response contains stack traces or internal details
+  - SEC-008 (missing access check): Navigate to the upload-queue route without auth and check if data is returned
+  - FUNC-003 (race condition): Submit the same form rapidly twice and check for consistent behavior
+
+After E2E testing completes, update each code analysis finding with a `verification_status`:
+- `confirmed_e2e`: The dynamic scenario proved the finding is exploitable at runtime
+- `not_reproducible_e2e`: The dynamic scenario did NOT reproduce the issue (may be mitigated by other means)
+- `static_only`: No dynamic scenario was generated or executed for this finding
+- `skipped`: The finding's target page/route was not testable (auth required, page down, etc.)
 
 1. Read the dynamic scenarios grouped by flow assignment:
    ```json
@@ -103,14 +122,24 @@ If `code_analysis_findings` and `dynamic_scenarios` are provided (from Phase 2):
 
 4. For each standard flow, append the dynamic scenarios so the BrowserTestAgent executes them after the skill's standard steps
 
-### 5. Incorporate Persona Flows
+### 5. Incorporate Persona Flows (MANDATORY)
 
-If `persona_data` is provided (from Phase 2):
+Persona flow execution is **mandatory** — it is NOT optional even if other flows fail. If `persona_data` is provided (from Phase 2):
 
-1. Read `qa-reports/personas.json` for the full persona instances
+1. Read `{run_dir}/personas.json` for the full persona instances
 2. Each persona instance becomes a separate flow: `test-persona-{type}-{N}`
 3. Persona flows run AFTER standard flows (they depend on knowing which pages load)
 4. Pass each persona instance to a BrowserTestAgent with the `skills/test-persona.md` skill
+
+**Execution priority** (when auth config is NOT provided):
+1. **Always execute**: All `visitor` type personas (no auth needed, always testable)
+2. **Execute public steps only**: For authenticated persona types (admin, editor, user, etc.), execute their journey steps that access public routes. Mark auth-required steps as `skipped_no_auth`.
+3. **Never skip entirely**: Every persona type should produce at least some test results, even if limited to public routes.
+
+**Execution priority** (when auth config IS provided):
+1. Execute ALL persona instances with full journeys
+2. Login as the appropriate role before each persona type's journey
+3. Logout between different role types
 
 Example persona flow entries in the test plan:
 ```
@@ -128,19 +157,24 @@ Based on the routes, crystallization state, dynamic scenarios, personas, and `ta
 
 | Condition | Flows to Run |
 |-----------|-------------|
-| `target_flow = "all"` | All standard flows + code-findings + persona flows |
+| `target_flow = "all"` | All standard flows + accessibility + i18n + code-findings + persona flows |
 | `target_flow = "navigation"` | Only `test-navigation` (with its dynamic scenarios) |
 | `target_flow = "forms"` | Only `test-forms` (with its dynamic scenarios) |
 | `target_flow = "auth"` | Only `test-auth` (with its dynamic scenarios) |
 | `target_flow = "responsive"` | Only `test-responsive` |
+| `target_flow = "accessibility"` | Only `test-accessibility` |
+| `target_flow = "i18n"` | Only `test-i18n` |
 | `target_flow = "personas"` | Only persona flows (all persona instances) |
 | `target_flow = "persona-admin"` | Only persona flows for the admin type |
+| `target_flow = "persona-{type}"` | Only persona flows for the specified type (e.g., `persona-editor`) |
 
 **Smart detection**: Skip flows that don't apply:
 - Skip `test-auth` if no auth-related pages found (no `/login`, `/signup`, `/auth/*` routes)
 - Skip `test-forms` if no form-containing pages are detected
+- Skip `test-i18n` if no locale prefixes or language switcher detected
 - Skip `test-code-findings` if no unmappable dynamic scenarios exist
-- Skip persona flows if no persona data was generated
+- **Never skip** `test-accessibility` — every web app needs accessibility testing
+- **Never skip** persona flows — visitor personas always exist and need no auth
 
 For each flow, determine the execution strategy:
 
@@ -194,13 +228,18 @@ For each persona instance in the test plan:
 3. All viewer/user personas
 4. Universal personas (first_time_visitor, returning_user, power_user) — if generated
 
-### 10. Execute: Crystallization (for passing Chrome tests)
+### 10. Execute: Crystallization (for Chrome tests with ANY passing steps)
 
-For each flow that passed Chrome extension testing:
+For each flow that has **at least one passing step** from Chrome extension testing:
 
 1. Pass the test trace to the CrystallizationAgent
-2. CrystallizationAgent generates a Playwright script
-3. Record the crystallization status
+2. CrystallizationAgent generates a Playwright script:
+   - **All steps passed** → full crystallization (single test block)
+   - **Some steps passed, some failed** → **partial crystallization** (separate test blocks, failing steps wrapped in `test.skip()`)
+   - **All steps failed** → skip crystallization for this flow
+3. Record the crystallization status (`crystallized`, `partially_crystallized`, `not_crystallizable`)
+
+**Partial crystallization is the default**: Do NOT skip crystallization just because a flow has some failures. A flow with 10 passing steps and 2 failing steps should produce a Playwright script that runs 10 tests and skips 2 in CI.
 
 If this was a fallback (Playwright failed, Chrome passed):
 - Re-crystallize with updated selectors
@@ -247,6 +286,7 @@ changed = subset of stable where assertion details differ
    {
      "is_first_run": false,
      "run_number": 6,
+     "run_dir": "qa-reports/runs/2026-03-21_14-30-00",
      "previous_assertion_count": 32,
      "current_assertion_count": 34,
      "max_historical_count": 34,

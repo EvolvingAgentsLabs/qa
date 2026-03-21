@@ -32,15 +32,22 @@ Read these files for reference:
 
 ## When to Crystallize
 
-Crystallize a test flow when:
-- All steps PASSED in the Chrome extension run
-- The steps are deterministic (no randomness, no time-dependent assertions)
+Crystallize a test flow when **any** of the following apply:
+- **All steps PASSED** → Full crystallization (ideal case)
+- **Some steps passed, some failed** → **Partial crystallization** — crystallize passing steps and wrap failing steps in `test.skip()` with the failure reason. This unblocks CI by producing runnable Playwright scripts even when some tests fail.
+- **Some steps passed, some are not crystallizable** → Crystallize what you can, skip the rest
+
+**Partial crystallization** is the default behavior. Do NOT block crystallization of 10 passing steps because 2 steps failed. The goal is to maximize CI-runnable test coverage.
+
+The steps must also be:
+- Deterministic (no randomness, no time-dependent assertions)
 - Selectors can be stabilized (elements have IDs, data-testid, or stable ARIA roles)
 
-Do NOT crystallize when:
-- Steps require human intervention (CAPTCHAs, OAuth redirects)
-- The flow depends on Claude's visual judgment (e.g., "does this look right?")
+Do NOT crystallize a step when:
+- The step requires human intervention (CAPTCHAs, OAuth redirects)
+- The step depends on Claude's visual judgment (e.g., "does this look right?")
 - The page content is highly dynamic with no stable selectors
+- The step was skipped due to missing auth (`skipped_no_auth`) — omit entirely
 
 ## Workflow
 
@@ -142,6 +149,7 @@ await expect(page.getByRole('heading')).toHaveText('User Profile');
 
 Create a Playwright test file at `qa-reports/playwright/{flow-name}.spec.ts`:
 
+For **fully passing flows**, generate a single test block:
 ```typescript
 import { test, expect } from '@playwright/test';
 
@@ -162,12 +170,49 @@ test.describe('{Flow Name}', () => {
     await expect(page).toHaveURL(/.*about/);
 
     // Screenshot checkpoint
-    await page.screenshot({ path: 'qa-reports/screenshots/navigation-about-002.png' });
+    await page.screenshot({ path: 'qa-reports/playwright-screenshots/navigation-about-002.png' });
 
     // Assert no console errors
     expect(errors).toHaveLength(0);
   });
 });
+```
+
+For **partially passing flows**, generate separate test blocks per step so passing steps run in CI while failing ones are skipped:
+```typescript
+import { test, expect } from '@playwright/test';
+
+test.describe('{Flow Name}', () => {
+  // Step 1: PASS — crystallized
+  test('step 1 - home page loads', async ({ page }) => {
+    await page.goto('http://localhost:3000/');
+    await expect(page).toHaveTitle(/.+/);
+  });
+
+  // Step 2: PASS — crystallized
+  test('step 2 - login page loads', async ({ page }) => {
+    await page.goto('http://localhost:3000/login');
+    await expect(page.getByRole('heading')).toContainText('Sign in');
+  });
+
+  // Step 3: FAIL — skipped until fixed
+  // Failure: Debug page accessible without auth (E2E-nav-011)
+  // Fix: Remove /test-ip route or add auth middleware
+  test.skip('step 3 - debug page blocked', async ({ page }) => {
+    await page.goto('http://localhost:3000/en/test-ip');
+    // Should redirect to login or return 404
+    await expect(page).not.toHaveURL(/test-ip/);
+  });
+
+  // Step 4: PASS — crystallized
+  test('step 4 - 404 page', async ({ page }) => {
+    await page.goto('http://localhost:3000/nonexistent');
+    await expect(page.getByText('404')).toBeVisible();
+  });
+});
+```
+
+**Key**: Use `test.skip()` (not `test.fixme()`) for failing steps. Include the failure reason and remediation hint as a comment above the skipped test.
 ```
 
 ### 5. Generate Playwright Config (if needed)
@@ -194,8 +239,12 @@ export default defineConfig({
 Rate the crystallization:
 
 - **crystallized**: All steps converted with stable selectors, high confidence the script will pass
-- **partial**: Some steps converted but some required fragile selectors or had to be approximated
+- **partially_crystallized**: Some steps crystallized, others wrapped in `test.skip()` due to failures or fragile selectors. The script is still runnable in CI — passing steps execute, failing steps are skipped.
 - **not_crystallizable**: Too many steps depend on visual judgment or human intervention
+
+**Important distinction**:
+- `partially_crystallized` is a **valid, useful** state — it means CI gets partial coverage from this flow
+- `not_crystallizable` means the flow cannot generate ANY useful Playwright output
 
 Additionally, note the **dynamic data handling quality**:
 - **all_static**: No dynamic data detected — all assertions use exact matching
@@ -246,6 +295,12 @@ await page.locator('div.container > form > button:first-child');
 ```
 
 If more than 30% of selectors are FRAGILE, mark the crystallization as `partial` and note which steps need stabilization.
+
+## Path Notes
+
+- Playwright scripts are written to the **persistent** `qa-reports/playwright/` directory (not per-run), since they represent the latest crystallized state and are used by CI.
+- Playwright-generated screenshots use a fixed `qa-reports/playwright-screenshots/` directory, separate from per-run screenshots in `{run_dir}/screenshots/`.
+- The crystallization manifest at `qa-reports/crystallization.json` is also persistent (not per-run).
 
 ## Output
 

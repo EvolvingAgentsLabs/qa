@@ -14,7 +14,7 @@ Analyze application source code for functional defects. Follow the patterns defi
 
 ## Inputs
 
-- `routes_manifest`: Parsed `qa-reports/routes.json` with source file paths
+- `routes_manifest`: Parsed `{run_dir}/routes.json` with source file paths
 - `source_dirs`: Directories to scan (e.g., `lib/`, `src/`, `components/`, `utils/`, `app/`, `pages/`)
 
 ## Steps
@@ -22,7 +22,7 @@ Analyze application source code for functional defects. Follow the patterns defi
 ### Step 1: Identify Source Files
 
 Use the same file list as security analysis (shared from CodeAnalysisAgent):
-- All source files from `qa-reports/routes.json`
+- All source files from `{run_dir}/routes.json`
 - All `.ts`, `.tsx`, `.js`, `.jsx` files from `lib/`, `src/`, `components/`, `utils/`, `app/`, `pages/`
 - Exclude: `node_modules/`, `.next/`, `__tests__/`, `*.test.*`, `*.spec.*`, `*.d.ts`
 

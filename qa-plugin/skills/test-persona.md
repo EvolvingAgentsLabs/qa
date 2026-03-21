@@ -26,15 +26,15 @@ Execute a persona-driven test flow by simulating a specific persona instance's j
 
 ## Inputs
 
-- `persona_instance`: Full persona object from `qa-reports/personas.json`
+- `persona_instance`: Full persona object from `{run_dir}/personas.json`
 - `base_url`: Application base URL
 - `routes_manifest`: Route manifest for reference
 - `standard_flow_results`: Results from standard flows (to know which pages/forms work)
 
 ## Prerequisites
 
-- `qa-reports/routes.json` must exist
-- `qa-reports/personas.json` must exist
+- `{run_dir}/routes.json` must exist
+- `{run_dir}/personas.json` must exist
 - Dev server must be running
 - Chrome extension must be connected (`/chrome`)
 - Standard flows should have completed (persona tests depend on knowing the app state)
@@ -103,17 +103,49 @@ Description: {description}
 
 If the persona's type requires authentication (`auth_required: true`):
 
-1. Navigate to the login page
-2. Check if a login form is present (if standard auth flow passed, we know it works)
-3. Attempt to log in with the persona's test credentials:
-   - Email: `{persona.test_data.email}`
-   - Password: `TestPassword123!`
-4. **Note**: Since these are test accounts that likely don't exist, the login will probably fail. This is expected. Record the outcome:
-   - If login fails → Note that persona auth simulation is limited to unauthenticated accessible routes
-   - If the app has a demo/test mode → Use it
-   - If the user provided test credentials via `/qa` arguments → Use those
-5. **Key assertion**: Even if login fails, the error handling should be graceful (no crashes, clear error message)
-6. Proceed with the journey using routes accessible to unauthenticated users, noting which steps were skipped due to auth requirements
+**Case A: Auth config provided (`auth_config` exists)**
+
+1. Determine the credentials to use:
+   - Check `auth_config.credentials[persona.type]` for role-specific credentials
+   - Fall back to `persona.test_credentials` if defined in personas.json
+   - Fall back to `auth_config.credentials.default` if no role match
+2. Navigate to `auth_config.login_url` (or default `/login`)
+3. Fill email and password using the resolved credentials
+4. Click submit and wait for navigation
+5. If MFA is required:
+   - If `auth_config.mfa_secret` exists → generate TOTP code and submit
+   - If `--auth browser` mode → prompt user to complete MFA
+   - Otherwise → mark as `skipped_mfa`
+6. Verify authentication succeeded:
+   - URL should be a dashboard or authenticated page
+   - User-specific content should be visible
+7. If login succeeds → proceed with full journey including authenticated routes
+8. If login fails:
+   - **Classify as `test_infra`** (not an app bug) if error is "Invalid credentials" or "Account not found"
+   - Proceed with unauthenticated-accessible journey steps only
+   - Mark auth-required steps as `skipped_no_auth` (NOT failed)
+
+**Case B: `--auth browser` mode**
+
+1. Check if the browser is already authenticated:
+   - Navigate to the first authenticated route in the persona's journey
+   - If the page loads with authenticated content → session is active, proceed
+   - If redirected to login → browser session is not authenticated for this role
+2. If not authenticated:
+   - If persona credentials exist in auth_config → perform login
+   - Otherwise → tell user "Browser not authenticated for {persona.type} role. Log in manually or provide credentials."
+   - Proceed with unauthenticated steps
+
+**Case C: No auth config**
+
+1. Attempt to navigate to the persona's first authenticated route
+2. If redirected to login:
+   - **Key assertion**: Error handling should be graceful (no crashes, clear error message, proper redirect)
+   - Note that persona auth simulation is limited to unauthenticated accessible routes
+   - Mark all auth-required journey steps as `skipped_no_auth`
+3. Proceed with the journey using only routes accessible to unauthenticated users
+
+**Important**: Steps skipped due to missing auth are classified as `skipped_no_auth`, NOT as failures. This prevents auth infrastructure issues from inflating the failure count.
 
 Screenshot: `persona-{type}-{instance}-auth-001.png`
 

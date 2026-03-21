@@ -25,7 +25,7 @@ Test authentication flows if auth-related pages are detected. This includes logi
 
 ## Prerequisites
 
-- `qa-reports/routes.json` must exist
+- `{run_dir}/routes.json` must exist
 - Dev server must be running
 - Chrome extension must be connected (`/chrome`)
 
@@ -151,10 +151,72 @@ If both login and signup pages exist:
 
 Also compile the interaction trace. Mark OAuth and CAPTCHA steps as `not_crystallizable` in the trace.
 
+### Step 10: Authenticated Login (when auth config provided)
+
+If `auth_config` is available (from `--auth` argument):
+
+1. Navigate to the login page
+2. Fill email with credentials from `auth_config.credentials[role].email`
+3. Fill password with credentials from `auth_config.credentials[role].password`
+4. Click submit
+5. Wait for navigation/redirect
+6. Screenshot
+7. **Assert**: One of:
+   - Redirected to dashboard/home (URL no longer contains login path)
+   - Dashboard content is visible (sidebar, user name, etc.)
+   - Login form is no longer visible
+8. If login succeeds:
+   - Note the authenticated state for downstream tests
+   - Test one protected route to verify session: navigate to a dashboard page
+   - Screenshot the authenticated dashboard
+   - Verify user-specific content appears (user name, avatar, role indicator)
+9. If login fails:
+   - **Classify as test-infra issue** if the error suggests credential/config problems (e.g., "Invalid credentials", "Account not found")
+   - **Classify as app bug** if the error suggests a code issue (e.g., JavaScript error, blank page, infinite redirect)
+   - Screenshot the error state
+
+Repeat for each role in `auth_config.credentials` to verify role-based access:
+- User credentials → user dashboard accessible, admin dashboard blocked
+- Editor credentials → editor dashboard accessible, admin dashboard blocked
+- Admin credentials → admin dashboard accessible, all sections visible
+
+### Step 11: MFA Handling (if detected)
+
+If MFA/2FA is required after login:
+
+1. Check for MFA prompt page (TOTP, passkey, SMS code)
+2. If MFA appears:
+   - If `auth_config` includes `mfa_secret` for TOTP → generate code via `evaluate_javascript` and submit
+   - If `--auth browser` mode → pause and tell user: "MFA required. Please complete MFA manually, then press Enter to continue."
+   - If no MFA config → mark step as `skipped_mfa` and note in report
+3. After MFA:
+   - Verify redirect to dashboard
+   - Screenshot authenticated state
+
+### Step 12: Session Persistence Test
+
+After successful login:
+
+1. Navigate to a protected page → should load without re-auth
+2. Navigate to another protected page → should still be authenticated
+3. **Assert**: Session persists across navigations
+4. Check for session timeout warnings or auto-logout indicators
+
+### Step 13: Logout Test (if logout page/button detected)
+
+1. Look for logout button/link in navigation (visually or via page content)
+2. If found, click it
+3. Screenshot
+4. **Assert**: Redirected to login page or homepage
+5. Navigate to a protected route → **Assert**: Redirected back to login (session cleared)
+
 ## Error Handling
 
 - If no auth pages detected at all, exit with SKIP status
-- Do NOT attempt to create real accounts or log in with real credentials
+- When `auth_config` is provided, use those credentials for login testing. When NOT provided, test only form rendering, validation, and redirect behavior.
+- **Classify failures**: Every auth failure must be classified as either `app_bug` or `test_infra`:
+  - `app_bug`: JavaScript errors, blank pages, infinite redirects, broken form submission, incorrect redirect targets
+  - `test_infra`: "Invalid credentials" (credentials not seeded), "Account not found" (test user missing), auth provider config errors (Supabase, Auth0, Firebase, Clerk, etc.), MFA required but no config
 - If a protected route doesn't redirect (just shows the page), that itself may be a finding — log it as a warning, not a failure
 - If OAuth buttons are present (Google, GitHub, etc.), note their presence but do NOT click them (they redirect to external services). Mark in trace as `not_crystallizable`.
 - If a CAPTCHA appears, the Chrome extension will pause for manual intervention — note this in the trace

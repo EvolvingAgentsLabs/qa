@@ -111,18 +111,24 @@ Patterns to search for:
 - Bulk operations restricted to admin
 ```
 
-### Fallback: Universal Personas
+### Universal Personas (Always Generated)
 
-If **no explicit role system** is detected in the code (e.g., a simple public website with no auth), generate personas based on **user intent and behavior**:
+**Visitor personas are ALWAYS generated**, regardless of whether a role system is detected. Every application has unauthenticated visitors. These personas require NO authentication and can always be fully executed.
 
-| Persona Type | Description |
-|-------------|-------------|
-| First-time visitor | Lands on homepage, browses, tries to understand the product |
-| Returning user | Goes directly to key features, navigates efficiently |
-| Power user | Uses keyboard shortcuts, tries advanced features, tests edge cases |
-| Mobile user | Tests on smaller viewports, touch interactions, responsive behavior |
+| Persona Type | Description | Auth Required |
+|-------------|-------------|---------------|
+| `visitor` | Unauthenticated user browsing the public site, evaluating whether to register | No |
+| `first_time_visitor` | Lands on homepage for the first time, tries to understand the product | No |
+| `returning_user` | Has visited before, goes directly to key features | No |
 
-These are always applicable regardless of the auth system.
+If **no explicit role system** is detected (no auth, no roles, simple public site), add additional universal personas:
+
+| Persona Type | Description | Auth Required |
+|-------------|-------------|---------------|
+| `power_user` | Uses keyboard shortcuts, tries advanced features, tests edge cases | No |
+| `mobile_user` | Tests on smaller viewports, touch interactions, responsive behavior | No |
+
+**Key**: Visitor personas provide baseline coverage even when auth credentials are not configured. They test the public-facing experience that ALL users encounter.
 
 ## Phase 2: Persona Instance Generation
 

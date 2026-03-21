@@ -5,7 +5,7 @@ inputs:
   - skill: The test skill definition (step-by-step instructions)
   - base_url: The application base URL
   - routes: Relevant routes to test from the manifest
-  - screenshot_dir: Directory for saving screenshots (qa-reports/screenshots/)
+  - screenshot_dir: Directory for saving screenshots ({run_dir}/screenshots/)
   - dynamic_scenarios: Optional array of dynamic test scenarios from CodeAnalysisAgent for this flow
   - baseline_assertions: Optional map of previous assertion fingerprints for this flow (from baseline.json)
 outputs:
@@ -192,7 +192,8 @@ For passing steps:
 }
 ```
 
-For **failing steps**, record enriched failure data at capture time while visual context is available:
+For **failing steps**, record enriched failure data at capture time while visual context is available. **Critically, classify the failure as either an application bug or a test infrastructure issue**:
+
 ```json
 {
   "step": 2,
@@ -203,11 +204,13 @@ For **failing steps**, record enriched failure data at capture time while visual
   "error": "Submit button not found on page",
   "screenshot": "forms-contact-submit-003.png",
   "console_errors": ["TypeError: Cannot read property 'submit' of null"],
+  "failure_classification": "app_bug",
   "enriched_failure": {
     "id": "E2E-forms-002",
     "title": "Submit button not found on contact page",
     "severity": "high",
     "category": "functional",
+    "classification": "app_bug",
     "location": "/contact",
     "steps_to_reproduce": [
       "Navigate to /contact",
@@ -222,6 +225,27 @@ For **failing steps**, record enriched failure data at capture time while visual
     ]
   }
 }
+```
+
+### Failure Classification
+
+Every failing step MUST include a `failure_classification` field. Classify using these rules:
+
+| Classification | When to Use | Examples |
+|---|---|---|
+| `app_bug` | The failure is caused by application code | JavaScript error, missing element, wrong redirect, broken validation, XSS vulnerability |
+| `test_infra` | The failure is caused by test environment or config | "Invalid credentials" (test user not seeded), auth provider returning 401 for password reset, CORS blocking test requests, database not seeded, MFA required but no TOTP secret |
+| `skipped_no_auth` | The step requires authentication but no credentials were provided | Protected route skipped because `--auth` was not passed |
+| `skipped_not_testable` | The step cannot be tested in current context | OAuth redirect to external service, CAPTCHA required, requires manual interaction |
+
+**Heuristics for classification**:
+- If a login attempt returns "Invalid credentials" or "Account not found" → `test_infra` (credentials not seeded in test DB)
+- If a password reset returns "Unauthorized" from an auth provider → `test_infra` (auth provider not configured for test environment)
+- If an API returns 500 with a stack trace → `app_bug`
+- If a page shows a JavaScript TypeError in console → `app_bug`
+- If a page loads but the expected element is missing → `app_bug`
+- If the dev server is slow and a timeout occurs → `test_infra`
+- If navigation to a route returns connection refused → `test_infra`
 ```
 
 **Important**: Capture enriched failure data NOW while you can see the page, check the DOM, and inspect the visual state. The ReportAgent will format this into the full enriched bug format, but the raw analysis must happen here.

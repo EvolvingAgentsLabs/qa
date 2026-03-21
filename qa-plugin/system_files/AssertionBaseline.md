@@ -81,6 +81,7 @@ auth:step-2:url_match:/dashboard                   → "auth-login-redirect"
     {
       "run_at": "ISO timestamp",
       "run_number": 5,
+      "run_dir": "qa-reports/runs/2026-01-15_10-45-00",
       "total_assertions": 34,
       "passed": 32,
       "failed": 2,
@@ -178,6 +179,7 @@ Add a run entry to the `history` array (keep last 50 runs):
 {
   "run_at": "ISO timestamp",
   "run_number": 6,
+  "run_dir": "qa-reports/runs/2026-01-15_10-45-00",
   "total_assertions": 34,
   "passed": 32,
   "failed": 2,
@@ -190,7 +192,7 @@ Add a run entry to the `history` array (keep last 50 runs):
 
 ## Coverage Drift Report Format
 
-The ReportAgent includes a **Coverage Drift** section in `qa-reports/summary.md`:
+The ReportAgent includes a **Coverage Drift** section in `{run_dir}/summary.md`:
 
 ```markdown
 ## Coverage Drift

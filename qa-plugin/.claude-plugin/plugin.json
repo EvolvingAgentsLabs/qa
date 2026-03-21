@@ -1,7 +1,7 @@
 {
   "name": "qa-plugin",
-  "version": "0.5.0",
-  "description": "End-to-end QA testing for web applications with static code analysis, persona simulation, Chrome extension testing, Playwright crystallization, assertion baseline tracking, and dynamic data handling",
+  "version": "0.7.0",
+  "description": "End-to-end QA testing for web applications with static code analysis, persona simulation, Chrome extension testing, Playwright crystallization, assertion baseline tracking, dynamic data handling, accessibility auditing, and i18n verification",
   "author": {
     "name": "Evolving Agents Labs"
   },
@@ -16,10 +16,17 @@
     "nextjs",
     "code-analysis",
     "security",
+    "hipaa",
+    "healthcare",
     "baseline",
     "coverage-drift",
     "dynamic-data",
     "persona-simulation",
-    "user-journeys"
+    "user-journeys",
+    "accessibility",
+    "wcag",
+    "i18n",
+    "internationalization",
+    "cross-validation"
   ]
 }

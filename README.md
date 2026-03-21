@@ -6,7 +6,7 @@ Autonomous QA testing for web applications. Analyzes your source code, identifie
 /qa
 ```
 
-That's it. One command. Claude reads your code, finds vulnerabilities and bugs, figures out who your users are, simulates their journeys through your app, and produces a full report with actionable fixes.
+That's it. One command. Claude reads your code, finds vulnerabilities and bugs, figures out who your users are, simulates their journeys through your app, and produces a full report with actionable fixes — each issue in its own Jira-ready file.
 
 ## How It Works
 
@@ -30,21 +30,23 @@ flowchart TD
     G -- "Fail" --> BL
     I --> BL
 
-    BL --> R["Report\n(enriched bugs + personas\n+ coverage trend)"]
+    BL --> R["Report\n(enriched bugs + personas\n+ coverage trend\n+ Jira-ready issue files)"]
 ```
 
-### The Seven Phases
+### The Nine Phases
 
 | Phase | What happens |
 |-------|-------------|
 | **0. Baseline Load** | Loads assertion baseline from previous runs to track coverage drift |
+| **0b. Run Directory** | Creates timestamped run folder (`qa-reports/runs/2026-03-21_14-30-00/`) to preserve history |
 | **1. Route Discovery** | Scans your Next.js project for all page and API routes |
 | **2. Code Analysis + Personas** | Static analysis for security/functional issues, identifies user persona types from code, generates 3 persona instances per type |
 | **3. Browser Testing** | Playwright-first for crystallized flows, Chrome extension for new/failed flows |
 | **4. Persona Simulation** | Executes persona journeys — methodical admins, impatient editors, confused visitors |
 | **5. Crystallization** | Converts passing Chrome tests to Playwright scripts with dynamic data-aware assertions |
 | **6. Baseline Update** | Diffs assertions against baseline, detects regression coverage drift |
-| **7. Reporting** | Generates enriched bug reports, persona insights, coverage trends |
+| **7. Reporting** | Generates enriched bug reports, persona insights, coverage trends, individual issue files |
+| **8. Finalize** | Updates run metadata, writes `latest-run.json` pointer |
 
 ## Installation
 
@@ -82,7 +84,7 @@ claude --chrome
 /qa
 ```
 
-Runs everything: code analysis, persona detection, all standard flows (navigation, forms, auth, responsive), all persona journeys, crystallization, and baseline tracking.
+Runs everything: code analysis, persona detection, all standard flows (navigation, forms, auth, responsive), all persona journeys, crystallization, and baseline tracking. Every run is preserved in a timestamped folder.
 
 Example output:
 ```
@@ -117,6 +119,13 @@ Crystallization:
   Playwright scripts: qa-reports/playwright/ (4 flows)
   Dynamic data: 3 assertions use pattern matchers (uuid, timestamp)
   Run in CI: npx playwright test qa-reports/playwright/
+
+Reports:
+  Run Directory:  qa-reports/runs/2026-03-21_14-30-00/
+  Summary:        qa-reports/runs/2026-03-21_14-30-00/summary.md
+  Issue Index:    qa-reports/runs/2026-03-21_14-30-00/issues/INDEX.md
+  Issue Files:    qa-reports/runs/2026-03-21_14-30-00/issues/ (8 files)
+  Baseline:       qa-reports/baseline.json (persistent)
 
 Critical Issues:
   1. [SEC-001] XSS via dangerouslySetInnerHTML in CommentSection.tsx:42
@@ -170,25 +179,25 @@ Persona Testing
 3 types identified (role-based detection: UserRole enum + middleware guards)
 
 admin-1 Maria Chen (methodical):    PASS (4/4 steps)
-  → Dashboard loaded, user list visible, created user, settings saved
+  -> Dashboard loaded, user list visible, created user, settings saved
 
 admin-2 Jake Torres (impatient):    FAIL (2/4 steps)
-  → Clicked "Create User" before page loaded — form submitted empty
-  → Key finding: No client-side validation on admin user creation form
+  -> Clicked "Create User" before page loaded — form submitted empty
+  -> Key finding: No client-side validation on admin user creation form
 
 admin-3 Priya Sharma (exploratory): PASS (6/6 steps)
-  → Tested URL manipulation /admin/users/99999 — got proper 404
-  → Tried SQL-like input in search — properly escaped
+  -> Tested URL manipulation /admin/users/99999 — got proper 404
+  -> Tried SQL-like input in search — properly escaped
 
 editor-1 Sam Wilson (cautious):     PASS (5/5 steps)
-  → Read all tooltips, checked confirmation on delete — dialog present
+  -> Read all tooltips, checked confirmation on delete — dialog present
 
 editor-2 Alex Rivera (power_user):  PASS (5/5 steps)
-  → Navigated via direct URLs, used Tab/Enter for forms — all worked
+  -> Navigated via direct URLs, used Tab/Enter for forms — all worked
 
 editor-3 Jordan Lee (confused):     FAIL (3/5 steps)
-  → Went to /settings instead of /posts — no breadcrumb to navigate back
-  → Used browser back 3 times — landed on blank state page
+  -> Went to /settings instead of /posts — no breadcrumb to navigate back
+  -> Used browser back 3 times — landed on blank state page
 
 visitor-1 Casey Smith (methodical):  PASS (4/4 steps)
 visitor-2 Dana Park (impatient):     PASS (4/4 steps)
@@ -282,61 +291,97 @@ Detected patterns: UUID v4, ISO timestamps, Unix timestamps, JWT tokens, hex tok
 
 ## Report Structure
 
+Every run gets its own timestamped folder. Persistent files (baseline, Playwright scripts) stay at the root so they accumulate across runs.
+
 ```
 qa-reports/
-├── routes.json              # Discovered routes
-├── code-analysis.json       # Security + functional findings
-├── personas.json            # Detected persona types and instances
-├── baseline.json            # Assertion baseline with history
-├── crystallization.json     # Crystallization status per flow
-├── summary.md               # Aggregate report with all sections
-├── screenshots/             # All captured screenshots
-├── flows/
-│   ├── code-analysis.md     # Detailed findings (enriched bug format)
-│   ├── personas.md          # Persona results + cross-persona insights
-│   ├── navigation.md        # Navigation flow report
-│   ├── forms.md             # Forms flow report
-│   ├── auth.md              # Auth flow report
-│   └── responsive.md        # Responsive flow report
-└── playwright/
-    ├── playwright.config.ts  # Generated Playwright config
-    ├── navigation.spec.ts    # Crystallized test (with dynamic matchers)
-    ├── forms.spec.ts
-    └── ...
+├── baseline.json              # PERSISTENT — assertion baseline across runs
+├── crystallization.json       # PERSISTENT — crystallization state
+├── latest-run.json            # Points to the most recent run
+├── playwright/                # PERSISTENT — crystallized Playwright scripts for CI
+│   ├── playwright.config.ts
+│   ├── navigation.spec.ts
+│   ├── forms.spec.ts
+│   └── ...
+└── runs/
+    ├── 2026-03-21_14-30-00/   # Each run is preserved
+    │   ├── run-metadata.json  # Run context (timestamp, args, duration, status)
+    │   ├── routes.json
+    │   ├── code-analysis.json
+    │   ├── personas.json
+    │   ├── summary.md
+    │   ├── screenshots/
+    │   ├── flows/
+    │   │   ├── code-analysis.md
+    │   │   ├── personas.md
+    │   │   ├── navigation.md
+    │   │   └── ...
+    │   └── issues/            # Jira-ready individual issue files
+    │       ├── INDEX.md       # Sortable table with quick filters
+    │       ├── SEC-001.md
+    │       ├── E2E-forms-002.md
+    │       └── ...
+    └── 2026-03-20_09-15-00/   # Previous runs are preserved
+        └── ...
 ```
+
+### Individual Issue Files
+
+Every issue gets its own standalone markdown file designed for Jira import and team sharing:
+
+```markdown
+---
+id: SEC-001
+title: "Unsanitized HTML rendering in blog comments"
+severity: high
+category: xss
+source: code-analysis
+location: "components/CommentSection.tsx:42"
+status: open
+e2e_verified: confirmed
+run: "2026-03-21_14-30-00"
+run_number: 6
+---
+
+# SEC-001 — Unsanitized HTML rendering in blog comments
+
+**Severity**: High
+**Source**: Code Analysis (confirmed via E2E)
+**Location**: `components/CommentSection.tsx:42`
+
+## Steps to Reproduce
+1. Navigate to /blog/test-post
+2. Enter `<img src=x onerror=alert(1)>` in the comment textarea
+3. Click Submit
+4. Observe: payload executes as HTML
+
+## Evidence
+- **Code Snippet**: `dangerouslySetInnerHTML={{ __html: comment.body }}`
+- **Screenshot**: [XSS payload rendered](../screenshots/forms-xss-sec001-001.png)
+
+## Technical Analysis
+User-submitted comment body is rendered as raw HTML without sanitization.
+
+## Remediation
+import DOMPurify from 'dompurify'
+<div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(comment.body) }} />
+
+## Verification Steps
+1. Re-run `/qa` — SEC-001 should no longer appear
+2. Submit `<script>alert(1)</script>` and verify it renders as text
+```
+
+The `INDEX.md` provides summary-by-severity, summary-by-source tables, and quick filter sections (critical issues, unverified high-severity, E2E-confirmed code issues).
 
 ### Enriched Bug Reports
 
 Every issue — code analysis, E2E failure, or persona finding — uses a 5-section format:
 
-```markdown
-## Bug: SEC-001 — Unsanitized HTML rendering in blog comments
-
-**Severity**: High
-**Source**: Code Analysis
-**Category**: Security
-**Location**: components/CommentSection.tsx:42
-
-### Steps to Reproduce
-1. Navigate to /blog/hello-world
-2. Submit a comment containing `<img src=x onerror=alert(1)>`
-3. Observe the comment renders as executable HTML
-
-### Evidence
-- **Code Snippet**: `dangerouslySetInnerHTML={{ __html: comment.body }}`
-
-### Technical Analysis
-User-submitted content is passed directly to dangerouslySetInnerHTML
-without sanitization, bypassing React's built-in XSS protection.
-
-### Remediation
-import DOMPurify from 'dompurify'
-<div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(comment.body) }} />
-
-### Verification Steps
-1. Re-run `/qa` — SEC-001 should no longer appear
-2. Submit `<script>alert(1)</script>` and verify it renders as text
-```
+1. **Steps to Reproduce** — How to trigger the issue
+2. **Evidence** — Code snippet, screenshot, or console log
+3. **Technical Analysis** — Root cause explanation
+4. **Remediation** — Specific fix with before/after code
+5. **Verification Steps** — How to confirm the fix
 
 ## Persona Detection — How It Identifies Users
 
@@ -367,12 +412,13 @@ The 6 profiles: **methodical**, **impatient**, **exploratory**, **confused**, **
 
 ## Assertion Baseline — Tracking What You Test
 
-The plugin fingerprints every assertion and tracks them in `qa-reports/baseline.json` across runs. This enables:
+The plugin fingerprints every assertion and tracks them in `qa-reports/baseline.json` across runs. Each baseline history entry includes a `run_dir` linking back to the specific run for full traceability. This enables:
 
 - **Added assertions**: New checks you started making (coverage growth)
 - **Dropped assertions**: Checks that disappeared between runs (coverage drift)
 - **Coverage score**: `current / peak * 100` — drops when you stop checking things
 - **Trend history**: Last 50 runs for spotting gradual coverage erosion
+- **Run traceability**: Every baseline change links to the specific run that caused it
 
 ```
 Coverage Trend (Last 5 Runs)

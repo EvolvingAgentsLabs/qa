@@ -183,6 +183,141 @@ JSON\.stringify\(.*user         # Might log sensitive user data
 - Are error messages exposing internal details (stack traces, DB schemas)?
 - Is sensitive data included in client-side bundles?
 
+## 8. Healthcare / HIPAA Compliance Patterns
+
+**Severity**: Medium–Critical (context-dependent)
+
+These patterns are relevant when the application handles Protected Health Information (PHI), electronic health records (EHR), or medical data. Apply these checks when healthcare-related signals are detected in the codebase (FHIR, DICOM, patient data, medical records, ePHI, HIPAA references).
+
+### Detection Signals
+
+Search for indicators that this is a healthcare application:
+```
+FHIR|DICOM|HL7|ICD-10|SNOMED|LOINC
+patient|medical|health|clinical|diagnosis|prescription
+PHI|ePHI|HIPAA|hipaa
+row.level.security|RLS|rls.*policy
+```
+
+### 8a. Password Policy (NIST SP 800-63B)
+
+**Severity**: Medium
+
+**Grep Patterns**:
+```
+MIN_PASSWORD_LENGTH|minPasswordLength|password.*min.*length
+password.*length.*[<>=]\s*[4-7][^0-9]   # Password minimum below 8
+```
+
+**Check**:
+- NIST SP 800-63B requires minimum 8 characters for memorized secrets
+- Healthcare platforms handling PHI should enforce at least 8 characters
+- Check signup pages, password reset pages, and password validation utilities
+- If MIN_PASSWORD_LENGTH < 8 → severity `medium`, generate dynamic E2E scenario
+
+**Dynamic E2E Scenario**: Attempt to sign up with a 6-character password and verify it's rejected.
+
+### 8b. Session Timeout / Auto-Logout
+
+**Severity**: Medium
+
+**Grep Patterns**:
+```
+session.*timeout|session.*expire|auto.*logout|idle.*timeout
+maxAge|max_age|SESSION_DURATION|TOKEN_EXPIRY
+inactivity.*timer|idle.*timer
+```
+
+**Check**:
+- HIPAA requires automatic logoff after a period of inactivity
+- Check for session timeout configuration (recommended: 15-30 minutes for healthcare)
+- Check for idle detection (mouse/keyboard inactivity tracking)
+- If NO session timeout is configured → severity `medium`
+- If timeout exceeds 60 minutes → severity `low`
+
+### 8c. Audit Logging
+
+**Severity**: Medium
+
+**Grep Patterns**:
+```
+audit.*log|access.*log|activity.*log
+log.*access|log.*view|log.*download|log.*export
+patient.*access.*log|record.*access
+```
+
+**Check**:
+- HIPAA requires audit trails for access to ePHI
+- Check if sensitive record access is logged (who accessed, when, what)
+- Check if file downloads/views are tracked
+- If NO audit logging for PHI access → severity `medium`
+
+### 8d. Data Encryption
+
+**Severity**: High
+
+**Grep Patterns**:
+```
+encrypt|decrypt|AES|RSA|crypto
+storage.*encrypt|encrypt.*at.*rest
+HTTPS|TLS|SSL
+```
+
+**Check**:
+- PHI must be encrypted at rest and in transit
+- Check if cloud storage (S3, Supabase Storage, GCS) is configured with encryption
+- Check if sensitive fields are encrypted before database storage
+- Check for HTTPS enforcement (no HTTP fallback)
+- If sensitive data stored unencrypted → severity `high`
+
+### 8e. Consent and Authorization
+
+**Severity**: Medium
+
+**Grep Patterns**:
+```
+consent|authorize|permission|share.*record|grant.*access
+access.*control|role.*access|record.*sharing
+```
+
+**Check**:
+- User consent should be required before sharing sensitive records with other users
+- Check for explicit consent recording (timestamps, consent text version)
+- Check for access revocation capability
+- If no consent mechanism for sensitive data sharing → severity `medium`
+
+### 8f. Data Export / Download Controls
+
+**Severity**: Medium
+
+**Grep Patterns**:
+```
+download|export|print|email.*send
+pdf.*generate|report.*generate
+bulk.*export|data.*export
+```
+
+**Check**:
+- PHI exports should be logged and restricted
+- Check if bulk data export is restricted to authorized roles
+- Check if exported files are watermarked or tracked
+- Check for DLP (data loss prevention) controls on file downloads
+
+### 8g. Production Environment Files
+
+**Severity**: High
+
+**Grep Patterns**:
+```
+\.env\.production|\.env\.staging|\.env\.local
+```
+
+**Check**:
+- Production environment files should NEVER be in the repository
+- Check `.gitignore` for `.env*` patterns
+- If `.env.production` exists in working directory → severity `high`
+- Check if files contain actual secrets vs. placeholder values
+
 ## Finding Output Format
 
 Each finding must include:

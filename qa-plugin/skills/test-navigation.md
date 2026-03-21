@@ -22,7 +22,7 @@ Test every discovered page route to verify it loads without errors, has no JavaS
 
 ## Prerequisites
 
-- `qa-reports/routes.json` must exist (run `discover-routes` first)
+- `{run_dir}/routes.json` must exist (run `discover-routes` first)
 - Dev server must be running on the base URL
 - Chrome extension must be connected (`/chrome`)
 
@@ -30,7 +30,7 @@ Test every discovered page route to verify it loads without errors, has no JavaS
 
 ### Step 1: Load Route Manifest
 
-Read `qa-reports/routes.json` and extract all page routes (skip API routes and dynamic routes with required params for now).
+Read `{run_dir}/routes.json` and extract all page routes (skip API routes and dynamic routes with required params for now).
 
 Filter to testable routes:
 - Include all static routes (no dynamic segments)
@@ -66,7 +66,26 @@ For each testable route:
 3. **Assert**: The app shows a proper 404 page (not a blank page or crash)
 4. Check console for errors
 
-### Step 4: Test Internal Links
+### Step 4: Test Language Switcher (if detected)
+
+If a language switcher was detected during page testing:
+
+1. Navigate to the home page
+2. Find and click the language switcher
+3. Screenshot the language options
+4. If a non-default language option exists:
+   - Click the non-default language (e.g., Spanish/Espanol)
+   - Wait for page to update
+   - Screenshot the page in the new language
+   - **Assert**: URL changed to include locale prefix (e.g., `/en/` → `/es/`)
+   - **Assert**: Page content visually appears translated
+   - Switch back to default language
+   - **Assert**: Page returns to original language
+5. If no language switcher found, note observation (not a failure)
+
+**Note**: For comprehensive i18n testing, the `test-i18n` flow performs deeper checks (form labels, validation messages, legal pages in all locales).
+
+### Step 5: Test Internal Links
 
 For the home page (or first 3 pages):
 
@@ -81,13 +100,13 @@ For the home page (or first 3 pages):
    - **Record Trace**: Log the click action with selector info for crystallization
 5. Use `go_back` to return to the original page after each link test
 
-### Step 5: Gather Selector Info for Crystallization
+### Step 6: Gather Selector Info for Crystallization
 
 For each element interacted with, try to identify stable selectors:
 - Use `evaluate_javascript("document.querySelector('a[href=\"/about\"]')?.getAttribute('data-testid')")` to check for test IDs
 - Note the link text, ARIA role, and href for selector stabilization
 
-### Step 6: Record Results
+### Step 7: Record Results
 
 Compile all step results into the structured format:
 

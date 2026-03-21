@@ -21,7 +21,7 @@ Test pages at three standard viewport sizes to verify responsive layout behavior
 
 ## Prerequisites
 
-- `qa-reports/routes.json` must exist
+- `{run_dir}/routes.json` must exist
 - Dev server must be running
 - Chrome extension must be connected (`/chrome`)
 
