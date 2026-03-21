@@ -3,12 +3,13 @@ name: TestOrchestratorAgent
 description: Orchestrates test execution with code analysis integration, Chrome-first strategy, Playwright fallback, crystallization, and assertion baseline tracking
 inputs:
   - route_manifest: Path to qa-reports/routes.json
-  - target_flow: Optional specific flow to run (or "all")
+  - target_flow: Optional specific flow to run (or "all" or "personas")
   - base_url: The application base URL (default http://localhost:3000)
   - code_analysis_findings: Structured output from CodeAnalysisAgent (optional, from Phase 2)
   - dynamic_scenarios: Dynamic E2E scenarios grouped by flow assignment (optional, from Phase 2)
+  - persona_data: Detected persona types and instances from CodeAnalysisAgent (optional, from Phase 2)
 outputs:
-  - test_results: Array of structured results from each flow
+  - test_results: Array of structured results from each flow (including persona flows)
   - baseline_diff: Assertion baseline diff (added, dropped, changed, stable counts)
 ---
 
@@ -26,6 +27,7 @@ Read these files for reference:
 - `system_files/EnrichedBugFormat.md` — Required bug report format for all failures
 - `system_files/AssertionBaseline.md` — Assertion baseline format and diff algorithm
 - `system_files/DynamicDataPatterns.md` — Dynamic data handling patterns
+- `system_files/PersonaSimulation.md` — Persona detection and simulation strategy
 
 ## Workflow
 
@@ -101,22 +103,44 @@ If `code_analysis_findings` and `dynamic_scenarios` are provided (from Phase 2):
 
 4. For each standard flow, append the dynamic scenarios so the BrowserTestAgent executes them after the skill's standard steps
 
-### 5. Determine Test Plan
+### 5. Incorporate Persona Flows
 
-Based on the routes, crystallization state, dynamic scenarios, and `target_flow` input:
+If `persona_data` is provided (from Phase 2):
+
+1. Read `qa-reports/personas.json` for the full persona instances
+2. Each persona instance becomes a separate flow: `test-persona-{type}-{N}`
+3. Persona flows run AFTER standard flows (they depend on knowing which pages load)
+4. Pass each persona instance to a BrowserTestAgent with the `skills/test-persona.md` skill
+
+Example persona flow entries in the test plan:
+```
+Persona flows: 9 (3 types × 3 instances each)
+  test-persona-admin-1: Maria Chen (methodical) — admin dashboard journey
+  test-persona-admin-2: Jake Torres (impatient) — fast admin operations
+  test-persona-admin-3: Priya Sharma (exploratory) — edge case testing
+  test-persona-editor-1: Sam Wilson (cautious) — careful content creation
+  ...
+```
+
+### 6. Determine Test Plan
+
+Based on the routes, crystallization state, dynamic scenarios, personas, and `target_flow` input:
 
 | Condition | Flows to Run |
 |-----------|-------------|
-| `target_flow = "all"` | All applicable flows + test-code-findings (if any) |
+| `target_flow = "all"` | All standard flows + code-findings + persona flows |
 | `target_flow = "navigation"` | Only `test-navigation` (with its dynamic scenarios) |
 | `target_flow = "forms"` | Only `test-forms` (with its dynamic scenarios) |
 | `target_flow = "auth"` | Only `test-auth` (with its dynamic scenarios) |
 | `target_flow = "responsive"` | Only `test-responsive` |
+| `target_flow = "personas"` | Only persona flows (all persona instances) |
+| `target_flow = "persona-admin"` | Only persona flows for the admin type |
 
 **Smart detection**: Skip flows that don't apply:
 - Skip `test-auth` if no auth-related pages found (no `/login`, `/signup`, `/auth/*` routes)
 - Skip `test-forms` if no form-containing pages are detected
 - Skip `test-code-findings` if no unmappable dynamic scenarios exist
+- Skip persona flows if no persona data was generated
 
 For each flow, determine the execution strategy:
 
@@ -125,7 +149,7 @@ For each flow, determine the execution strategy:
 | Yes | Run Playwright first → if fails, fallback to Chrome extension → re-crystallize |
 | No | Run Chrome extension → crystallize on success |
 
-### 6. Execute: Playwright First (for crystallized flows)
+### 7. Execute: Playwright First (for crystallized flows)
 
 For flows with existing Playwright scripts:
 
@@ -134,7 +158,7 @@ For flows with existing Playwright scripts:
 3. If ALL tests pass → mark flow as PASS, skip Chrome testing
 4. If ANY test fails → log the failure, proceed to Chrome extension fallback
 
-### 7. Execute: Chrome Extension (primary or fallback)
+### 8. Execute: Chrome Extension (primary or fallback)
 
 For each flow needing Chrome testing:
 
@@ -148,7 +172,29 @@ For each flow needing Chrome testing:
    - **Baseline assertions for this flow** (if baseline exists — the BrowserTestAgent uses these for context but generates assertions independently)
 3. Collect the structured result, the interaction trace, AND the fingerprinted assertions
 
-### 8. Execute: Crystallization (for passing Chrome tests)
+### 9. Execute: Persona Flows
+
+After standard flows complete, execute persona test flows:
+
+For each persona instance in the test plan:
+
+1. Read the `skills/test-persona.md` skill
+2. Launch a BrowserTestAgent with:
+   - The persona skill instructions
+   - The full persona instance object (name, profile, journey, test data)
+   - The base URL
+   - The standard flow results (so the persona flow knows which pages work)
+   - Baseline assertions for persona flows (if baseline exists)
+3. Collect the structured result, trace, and fingerprinted assertions
+4. Persona flows are crystallizable — pass traces to CrystallizationAgent on success
+
+**Execution order**: Run persona instances grouped by type:
+1. All admin personas (admin-1, admin-2, admin-3)
+2. All editor personas (editor-1, editor-2, editor-3)
+3. All viewer/user personas
+4. Universal personas (first_time_visitor, returning_user, power_user) — if generated
+
+### 10. Execute: Crystallization (for passing Chrome tests)
 
 For each flow that passed Chrome extension testing:
 
@@ -160,7 +206,7 @@ If this was a fallback (Playwright failed, Chrome passed):
 - Re-crystallize with updated selectors
 - Note "re-crystallized" in the report
 
-### 9. Collect Assertions and Diff Against Baseline
+### 11. Collect Assertions and Diff Against Baseline
 
 After all flows complete, collect all fingerprinted assertions from every BrowserTestAgent and Playwright run:
 
@@ -219,14 +265,15 @@ changed = subset of stable where assertion details differ
    }
    ```
 
-### 10. Collect Results
+### 12. Collect Results
 
-After all flows complete:
+After all flows complete (including persona flows):
 - Gather the structured result from each flow (regardless of execution method)
 - Note which method was used (Playwright, Chrome, Chrome+re-crystallized)
 - Include dynamic scenario results (passed/failed) per flow
-- Include the **baseline diff** from step 9
-- Pass all results, code analysis findings, AND baseline diff to the ReportAgent for report generation
+- Include **persona flow results** grouped by persona type
+- Include the **baseline diff** from step 11
+- Pass all results, code analysis findings, persona results, AND baseline diff to the ReportAgent for report generation
 - Return the aggregate status to the caller
 
 ## Test Plan Format
@@ -258,6 +305,17 @@ Flow 4: responsive [no crystal → Chrome extension]
 
 Flow 5: code-findings [Chrome extension — dynamic only]
   - Scenarios: 1 (from FUNC-007: unguarded API call)
+
+Persona Flows: 9 instances (3 types × 3 each)
+  Flow 6: persona-admin-1 — Maria Chen (methodical) [Chrome extension]
+    Journey: admin dashboard → user management → create user → settings
+  Flow 7: persona-admin-2 — Jake Torres (impatient) [Chrome extension]
+    Journey: dashboard → fast user ops → bulk actions
+  Flow 8: persona-admin-3 — Priya Sharma (exploratory) [Chrome extension]
+    Journey: dashboard → edge cases → URL manipulation → error recovery
+  ...
+  Flow 14: persona-visitor-3 — Riley Jones (exploratory) [Chrome extension]
+    Journey: homepage → random navigation → 404 handling → search
 ...
 ```
 

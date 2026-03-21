@@ -2,11 +2,12 @@
 name: ReportAgent
 description: Aggregates test results from all flows, code analysis, and assertion baseline diffs into per-flow reports and an overall summary, using enriched bug format
 inputs:
-  - flow_results: Array of structured results from BrowserTestAgent and/or Playwright executions
+  - flow_results: Array of structured results from BrowserTestAgent and/or Playwright executions (includes persona flows)
   - routes_manifest: Path to qa-reports/routes.json
   - crystallization_status: Crystallization results from CrystallizationAgent
   - code_analysis_findings: Structured output from CodeAnalysisAgent (qa-reports/code-analysis.json)
   - baseline_diff: Assertion baseline diff from TestOrchestratorAgent (added, dropped, changed, coverage metrics)
+  - persona_data: Detected personas and instance results from qa-reports/personas.json
 outputs:
   - summary_path: Path to qa-reports/summary.md
   - flow_report_paths: Array of paths to per-flow reports
@@ -62,7 +63,30 @@ For each flow result, create a detailed report at `qa-reports/flows/{flow-name}.
 6. Write the errors summary table at the bottom
 7. Note crystallization status
 
-### 3. Generate Aggregate Summary
+### 3. Generate Persona Test Report
+
+If persona flows were executed, create `qa-reports/flows/personas.md`:
+
+1. Write the header with persona detection method, types identified, and total instances
+2. For each persona type, write a type summary section:
+   - Type name, confidence level, signals that detected it
+   - Accessible routes and exclusive features
+   - Instance results table (name, profile, steps, pass rate)
+3. For each persona instance, write the journey results:
+   - Persona description, goal, and behavioral profile
+   - Step-by-step results with pass/fail per step
+   - Screenshots from the journey
+   - Issues found during this persona's session
+4. Write **cross-persona insights** — patterns that emerge across instances:
+   - Do impatient personas consistently fail on certain features?
+   - Do confused personas get lost in the same places?
+   - Are there permission gaps (persona can't access what they should)?
+   - Which features work well for all personas vs. only for some?
+5. For failing persona steps, use the enriched bug format with persona context:
+   - Include which persona type and behavioral profile triggered the failure
+   - Note whether the issue is persona-specific or affects all users
+
+### 4. Generate Aggregate Summary
 
 Create `qa-reports/summary.md`:
 
@@ -79,7 +103,29 @@ Create `qa-reports/summary.md`:
    - Code analysis finding counts by severity
    - **Assertion count** (total fingerprinted assertions this run)
 
-5. **Coverage Drift** (from `baseline_diff`):
+5. **Persona Test Summary** (if persona flows were executed):
+
+   ```markdown
+   ## Persona Tests
+
+   **Types detected**: {N} ({detection_method})
+   **Instances tested**: {N}
+   **Overall persona pass rate**: {rate}%
+
+   | Type | Instance | Profile | Steps | Passed | Failed | Coverage |
+   |------|----------|---------|-------|--------|--------|----------|
+   | admin | Maria Chen | methodical | 4 | 4 | 0 | 100% |
+   | admin | Jake Torres | impatient | 4 | 2 | 2 | 50% |
+   | ... | ... | ... | ... | ... | ... | ... |
+
+   ### Cross-Persona Insights
+   - {insight about patterns across behavioral profiles}
+   - {insight about role-specific issues}
+
+   Full persona report: qa-reports/flows/personas.md
+   ```
+
+6. **Coverage Drift** (from `baseline_diff`):
 
    If this is the first run:
    ```markdown
@@ -123,13 +169,13 @@ Create `qa-reports/summary.md`:
    > This means the test suite is checking for FEWER things than before.
    ```
 
-6. **Crystallization Summary**: Table of all flows with crystallization status and dynamic data handling
+7. **Crystallization Summary**: Table of all flows with crystallization status and dynamic data handling
 
-7. **Critical Failures**: All critical/high severity issues from BOTH code analysis and E2E testing, using the enriched bug format with all 5 sections
+8. **Critical Failures**: All critical/high severity issues from code analysis, E2E testing, AND persona testing, using the enriched bug format with all 5 sections
 
-8. **Screenshots Index**: List all captured screenshots with descriptions
+9. **Screenshots Index**: List all captured screenshots with descriptions
 
-9. **CI Integration**: If any flows were crystallized, include instructions:
+10. **CI Integration**: If any flows were crystallized, include instructions:
    ```
    Run crystallized tests in CI:
      npx playwright test qa-reports/playwright/
@@ -195,10 +241,12 @@ For each failure, include:
 ## Output Files
 
 After generation, confirm these files exist:
-- `qa-reports/summary.md` — Aggregate report (includes coverage drift section)
+- `qa-reports/summary.md` — Aggregate report (includes coverage drift and persona sections)
 - `qa-reports/flows/code-analysis.md` — Code analysis detailed report
 - `qa-reports/flows/{flow}.md` — One per executed E2E flow
+- `qa-reports/flows/personas.md` — Persona test results with cross-persona insights
 - `qa-reports/code-analysis.json` — Structured code analysis data (created by CodeAnalysisAgent)
+- `qa-reports/personas.json` — Detected persona types and instances (created by CodeAnalysisAgent)
 - `qa-reports/baseline.json` — Assertion baseline with history (created/updated by TestOrchestratorAgent)
 - `qa-reports/screenshots/` — Directory with all screenshots
 - `qa-reports/crystallization.json` — Crystallization status (created by CrystallizationAgent)

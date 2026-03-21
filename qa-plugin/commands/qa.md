@@ -1,15 +1,15 @@
 ---
-description: Run end-to-end QA tests on the current web application using static code analysis and Claude Chrome extension with Playwright crystallization.
+description: Run end-to-end QA tests on the current web application using static code analysis, persona simulation, and Chrome extension with Playwright crystallization.
 args:
   - name: target
-    description: "Specific flow to test (navigation, forms, auth, responsive), or 'all' for full suite. Default: all"
+    description: "Specific flow to test (navigation, forms, auth, responsive, personas, persona-admin, persona-user), or 'all' for full suite. Default: all"
     type: string
     required: false
 ---
 
 # /qa — End-to-End QA Testing
 
-Run comprehensive QA tests on the current web application. Analyzes source code for security and functional issues, then tests through the browser using Chrome extension, and crystallizes passing tests to Playwright for CI.
+Run comprehensive QA tests on the current web application. Analyzes source code for security and functional issues, identifies user personas from the codebase and simulates their journeys, then tests through the browser using Chrome extension, and crystallizes passing tests to Playwright for CI.
 
 ## Setup Verification
 
@@ -82,15 +82,20 @@ Execute the `skills/discover-routes.md` skill:
 3. Create `qa-reports/screenshots/`, `qa-reports/flows/`, and `qa-reports/playwright/` directories
 4. Report discovery results to the user
 
-### Phase 2: Static Code Analysis
+### Phase 2: Static Code Analysis & Persona Identification
 
 Read `agents/CodeAnalysisAgent.md` and follow its workflow:
 1. Collect source files from the route manifest and project directories
 2. Run security analysis following `skills/analyze-security.md` and `system_files/SecurityPatterns.md`
 3. Run functional analysis following `skills/analyze-functional.md` and `system_files/FunctionalPatterns.md`
-4. Generate dynamic E2E scenarios for browser-testable findings
-5. Save results to `qa-reports/code-analysis.json`
-6. Report findings summary to the user:
+4. **Run persona analysis** following `skills/analyze-personas.md` and `system_files/PersonaSimulation.md`:
+   - Detect user persona types from auth roles, route guards, UI conditionals, data models
+   - Generate 3 persona instances per type with behavioral profiles (methodical, impatient, exploratory, etc.)
+   - Generate journeys for each persona based on accessible routes and goals
+   - Save to `qa-reports/personas.json`
+5. Generate dynamic E2E scenarios for browser-testable findings
+6. Save results to `qa-reports/code-analysis.json`
+7. Report findings summary to the user:
 
 ```
 Code Analysis Complete
@@ -104,6 +109,11 @@ Functional Findings:
   High: 2  |  Medium: 2  |  Low: 1
 
 Dynamic E2E Scenarios Generated: 4
+
+Personas Identified: 3 types, 9 instances
+  admin: Maria Chen (methodical), Jake Torres (impatient), Priya Sharma (exploratory)
+  editor: Sam Wilson (cautious), Alex Rivera (power_user), Jordan Lee (confused)
+  viewer: Casey Smith (methodical), Dana Park (impatient), Riley Jones (exploratory)
 ```
 
 ### Phase 3: Test Planning
@@ -113,11 +123,13 @@ Read `agents/TestOrchestratorAgent.md` and follow its workflow:
 2. Check for existing crystallized Playwright scripts in `qa-reports/playwright/`
 3. **Incorporate code analysis findings**: receive `code_analysis_findings` and `dynamic_scenarios` from Phase 2
 4. Route dynamic scenarios to appropriate flows (XSS → test-forms, auth bypass → test-auth, etc.)
-5. Determine which flows to run based on the `target` argument
-6. Create a test plan distinguishing:
+5. **Incorporate persona data**: receive `persona_data` from Phase 2, add persona flows to the plan
+6. Determine which flows to run based on the `target` argument
+7. Create a test plan distinguishing:
    - Flows with crystallized tests → try Playwright first
    - Flows without crystallized tests → Chrome extension
    - Dynamic scenarios appended to each flow
+   - Persona flows executed after standard flows
 
 ### Phase 4: Test Execution (Playwright-First for Crystallized Flows)
 
@@ -146,6 +158,31 @@ Execute flows in this order:
 3. `test-auth` — Auth: do login/signup flows work?
 4. `test-responsive` — Visual: does layout adapt?
 5. `test-code-findings` — Dynamic scenarios that didn't map to a standard flow (if any)
+
+### Phase 5b: Persona Flow Execution
+
+After standard flows complete, execute persona test flows:
+
+Follow `skills/test-persona.md` for each persona instance from `qa-reports/personas.json`:
+1. For each persona type (admin, editor, viewer, etc.):
+   - Execute all 3 instances for that type
+   - Each instance uses its behavioral profile (methodical, impatient, exploratory, etc.)
+   - Each follows its generated journey through accessible routes
+2. Capture screenshots, console logs, and assertions per persona step
+3. Record interaction traces for crystallization
+4. Report persona results:
+
+```
+Persona Testing
+================
+admin-1 Maria Chen (methodical):   PASS (4/4 steps)
+admin-2 Jake Torres (impatient):    FAIL (2/4 steps — form submitted before validation)
+admin-3 Priya Sharma (exploratory): PASS (6/6 steps)
+editor-1 Sam Wilson (cautious):     PASS (5/5 steps)
+...
+
+Key Insight: Impatient personas fail on forms lacking client-side validation
+```
 
 ### Phase 6: Crystallization
 
@@ -230,6 +267,12 @@ Flows:
   Auth:       SKIP (no auth pages detected)
   Responsive: PASS (9/9 steps) [re-crystallized — selectors updated]
 
+Personas (3 types, 9 instances):
+  admin:  2/3 passed — Jake Torres (impatient) failed on form validation
+  editor: 3/3 passed
+  viewer: 3/3 passed
+  Key insight: Impatient personas expose missing client-side validation
+
 Assertion Baseline:
   Tracked assertions: 34 (+2 added, -0 dropped, ~1 changed)
   Coverage score: 100.0% (no drift from peak)
@@ -243,6 +286,7 @@ Crystallization:
 Reports:
   Summary:       qa-reports/summary.md
   Code Analysis: qa-reports/flows/code-analysis.md
+  Personas:      qa-reports/personas.json
   Baseline:      qa-reports/baseline.json
   Screenshots:   qa-reports/screenshots/ (N files)
 
@@ -272,3 +316,4 @@ When executing, read these system files for guidance:
 - `system_files/EnrichedBugFormat.md` — Required bug report format
 - `system_files/AssertionBaseline.md` — Assertion baseline tracking and coverage drift
 - `system_files/DynamicDataPatterns.md` — Dynamic data detection (UUIDs, timestamps, etc.)
+- `system_files/PersonaSimulation.md` — Persona detection and simulation strategy

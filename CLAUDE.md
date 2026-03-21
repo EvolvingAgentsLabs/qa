@@ -2,14 +2,15 @@
 
 ## Overview
 
-This plugin provides end-to-end testing for web applications using a **six-phase architecture**:
+This plugin provides end-to-end testing for web applications using a **seven-phase architecture**:
 
 1. **Static Code Analysis** — Claude analyzes application source code for security vulnerabilities and functional defects, generating dynamic E2E scenarios for browser-testable findings
-2. **Chrome Extension (Primary)** — Claude tests pages using the Claude in Chrome extension for intelligent, adaptive exploration, including dynamic scenarios from code analysis
-3. **Crystallization** — Successful Chrome tests are analyzed and converted to Playwright scripts for repeatable CI automation, with dynamic data-aware assertions
-4. **Fallback Loop** — If crystallized Playwright tests fail (e.g., page was updated), Claude re-tests with the Chrome extension and re-crystallizes
-5. **Assertion Baseline Tracking** — Every assertion is fingerprinted and tracked across runs. Diffs detect regression coverage drift — "what did we stop checking for"
-6. **Dynamic Data Handling** — UUIDs, timestamps, JWTs, and other dynamic values are detected and matched with patterns instead of exact values, making tests stable across runs
+2. **Persona Identification & Simulation** — Claude identifies user persona types from the code (auth roles, route guards, UI conditionals, data models), generates 3 distinct persona instances per type with different behavioral profiles, and simulates their journeys through the app
+3. **Chrome Extension (Primary)** — Claude tests pages using the Claude in Chrome extension for intelligent, adaptive exploration, including dynamic scenarios from code analysis and persona-driven journeys
+4. **Crystallization** — Successful Chrome tests are analyzed and converted to Playwright scripts for repeatable CI automation, with dynamic data-aware assertions
+5. **Fallback Loop** — If crystallized Playwright tests fail (e.g., page was updated), Claude re-tests with the Chrome extension and re-crystallizes
+6. **Assertion Baseline Tracking** — Every assertion is fingerprinted and tracked across runs. Diffs detect regression coverage drift — "what did we stop checking for"
+7. **Dynamic Data Handling** — UUIDs, timestamps, JWTs, and other dynamic values are detected and matched with patterns instead of exact values, making tests stable across runs
 
 ## Prerequisites
 
@@ -50,7 +51,27 @@ Claude reads application source code and analyzes for:
 
 For each browser-testable finding, a **dynamic E2E scenario** is generated and routed to the appropriate test flow (forms, navigation, auth). These scenarios are executed alongside standard E2E tests.
 
-### Phase 2: Chrome Extension Testing (Exploratory)
+### Phase 2: Persona Identification & Simulation
+
+During code analysis, Claude identifies the main user persona types from the codebase by scanning for:
+- **Role definitions**: enums, types, permission checks (`enum UserRole { ADMIN, EDITOR, VIEWER }`)
+- **Route guards**: middleware, auth HOCs, role-based redirects
+- **UI conditionals**: components rendered based on user type or plan
+- **Data models**: User schema with role fields, subscription tiers
+
+For each persona **type** detected (e.g., admin, editor, free user), Claude generates **3 distinct persona instances** with different behavioral profiles:
+- **Methodical**: Follows the happy path carefully, tests that main flow works
+- **Impatient**: Clicks fast, skips steps, submits forms before validation
+- **Exploratory**: Tries edge cases, enters unusual data, navigates backwards
+- **Confused**: Goes to wrong sections, misreads labels, uses browser back
+- **Power user**: Types URLs directly, uses keyboard nav, tests advanced features
+- **Cautious**: Reads everything, hovers before clicking, checks confirmation dialogs
+
+Each instance gets a realistic name, goal, and **journey** — an ordered set of actions simulating a real session. This catches issues mechanical tests miss: confusing UX flows, dead-end states, permission gaps, onboarding failures.
+
+If no auth system is detected, universal personas are generated (first-time visitor, returning user, power user).
+
+### Phase 3: Chrome Extension Testing (Exploratory)
 
 Claude uses the Chrome extension to browse your app like a real user:
 - Navigates pages, clicks elements, fills forms
@@ -109,11 +130,13 @@ UUIDs, timestamps, JWTs, session tokens, and other values that change between ru
 All test reports are written to `qa-reports/` in the project root:
 - `qa-reports/routes.json` — Discovered route manifest
 - `qa-reports/code-analysis.json` — Structured code analysis findings
+- `qa-reports/personas.json` — Detected persona types and instances with journeys
 - `qa-reports/baseline.json` — Assertion baseline with history across runs
-- `qa-reports/summary.md` — Aggregate pass/fail summary with coverage drift section
+- `qa-reports/summary.md` — Aggregate pass/fail summary with coverage drift and persona sections
 - `qa-reports/screenshots/` — All captured screenshots
 - `qa-reports/flows/` — Per-flow detailed reports
 - `qa-reports/flows/code-analysis.md` — Code analysis detailed report with enriched bug format
+- `qa-reports/flows/personas.md` — Persona test results with cross-persona insights
 - `qa-reports/playwright/` — Crystallized Playwright scripts (with dynamic data-aware assertions)
 - `qa-reports/crystallization.json` — Crystallization status manifest
 
