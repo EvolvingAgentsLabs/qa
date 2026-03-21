@@ -1,45 +1,27 @@
 # QA Plugin — E2E Testing via Claude Browser Control
 
-End-to-end testing for web applications using Claude's Chrome extension with automatic Playwright crystallization. Tests are defined as markdown skills that Claude executes through real browser interaction.
+End-to-end testing for web applications using static code analysis and Claude's Chrome extension with automatic Playwright crystallization. Tests are defined as markdown skills that Claude executes through real browser interaction.
 
-## Architecture: Chrome First, Crystallize to Playwright
+## Architecture: Analyze Code, Chrome First, Crystallize to Playwright
 
-```
-                    ┌─────────────────────┐
-                    │   /qa command        │
-                    └─────────┬───────────┘
-                              │
-                    ┌─────────▼───────────┐
-                    │  Route Discovery     │
-                    │  (Glob scan)         │
-                    └─────────┬───────────┘
-                              │
-              ┌───────────────▼───────────────┐
-              │  Has crystallized Playwright?  │
-              └───┬───────────────────────┬───┘
-                  │ Yes                   │ No
-          ┌───────▼───────┐     ┌─────────▼─────────┐
-          │ Run Playwright│     │ Run Chrome         │
-          │ (fast, CI)    │     │ Extension (primary)│
-          └───┬───────┬───┘     └─────────┬─────────┘
-              │       │                   │
-          Pass│   Fail│               Pass│
-              │       │                   │
-              │  ┌────▼────────┐    ┌─────▼──────────┐
-              │  │ Fallback to │    │ Crystallize to  │
-              │  │ Chrome ext  │    │ Playwright      │
-              │  └──┬──────┬──┘    └─────────────────┘
-              │     │      │
-              │ Pass│  Fail│
-              │     │      │
-              │  ┌──▼───┐  │
-              │  │Re-   │  │
-              │  │cryst.│  │
-              │  └──────┘  │
-              │            │
-          ┌───▼────────────▼───┐
-          │   Report Agent     │
-          └────────────────────┘
+```mermaid
+flowchart TD
+    A["/qa command"] --> B["Route Discovery\n(Glob scan)"]
+    B --> C["Static Code Analysis\n(Security + Functional)"]
+    C -- "dynamic scenarios" --> D{"Has crystallized\nPlaywright?"}
+
+    D -- "Yes" --> E["Run Playwright\n(fast, CI)"]
+    D -- "No" --> F["Run Chrome Extension\n(primary) + dynamic scenarios"]
+
+    E -- "Pass" --> R["Report Agent\n(enriched bug format)"]
+    E -- "Fail" --> G["Fallback to\nChrome Extension"]
+
+    F -- "Pass" --> H["Crystallize to\nPlaywright"]
+    H --> R
+
+    G -- "Pass" --> I["Re-crystallize"]
+    G -- "Fail" --> R
+    I --> R
 ```
 
 ## Quick Start
@@ -52,7 +34,7 @@ End-to-end testing for web applications using Claude's Chrome extension with aut
 ## Usage
 
 ```
-/qa              # Run all test flows
+/qa              # Run all test flows (with code analysis)
 /qa navigation   # Run only navigation tests
 /qa forms        # Run only form tests
 /qa auth         # Run only auth tests
@@ -63,6 +45,7 @@ End-to-end testing for web applications using Claude's Chrome extension with aut
 
 | Flow | Description |
 |------|-------------|
+| **Static Code Analysis** | Scans source code for security vulnerabilities (XSS, injection, auth bypass, secrets) and functional defects (null refs, unhandled errors, race conditions, missing validation) |
 | **discover-routes** | Scans Next.js project for all routes (App Router + Pages Router) |
 | **test-navigation** | Verifies every page loads without errors, checks for 404s |
 | **test-forms** | Finds forms, tests validation, submission, error/success states |
@@ -76,15 +59,52 @@ Reports are generated in `qa-reports/`:
 ```
 qa-reports/
 ├── routes.json              # Discovered routes
-├── summary.md               # Pass/fail summary
+├── code-analysis.json       # Code analysis findings (security + functional)
+├── summary.md               # Pass/fail summary with code analysis
 ├── crystallization.json     # Crystallization status
 ├── screenshots/             # Captured screenshots
 ├── flows/                   # Per-flow detailed reports
+│   ├── code-analysis.md     # Code analysis report (enriched bug format)
+│   ├── navigation.md
+│   ├── forms.md
+│   └── ...
 └── playwright/              # Crystallized Playwright scripts
     ├── playwright.config.ts
     ├── navigation.spec.ts
     ├── forms.spec.ts
     └── ...
+```
+
+## Enriched Bug Reports
+
+Every issue found — whether from code analysis or E2E testing — uses an enriched 5-section format:
+
+```markdown
+## Bug: SEC-001 — Unsanitized HTML rendering
+
+**Severity**: High
+**Source**: Code Analysis
+**Category**: Security
+**Location**: components/CommentSection.tsx:42
+
+### Steps to Reproduce
+1. Navigate to /blog/hello-world
+2. Submit a comment containing <script>alert(1)</script>
+3. Observe the comment renders as executable HTML
+
+### Evidence
+- Code Snippet: dangerouslySetInnerHTML={{ __html: comment.body }}
+
+### Technical Analysis
+User-submitted content is passed directly to dangerouslySetInnerHTML
+without sanitization, bypassing React's built-in XSS protection.
+
+### Remediation
+Use DOMPurify to sanitize: DOMPurify.sanitize(comment.body)
+
+### Verification Steps
+1. Re-run /qa — SEC-001 should no longer appear
+2. Submit a comment with script tags and verify they render as text
 ```
 
 ## Running Crystallized Tests (CI/CD)

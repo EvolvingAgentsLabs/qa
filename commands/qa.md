@@ -1,5 +1,5 @@
 ---
-description: Run end-to-end QA tests on the current web application using Claude Chrome extension with Playwright crystallization.
+description: Run end-to-end QA tests on the current web application using static code analysis and Claude Chrome extension with Playwright crystallization.
 args:
   - name: target
     description: "Specific flow to test (navigation, forms, auth, responsive), or 'all' for full suite. Default: all"
@@ -9,7 +9,7 @@ args:
 
 # /qa — End-to-End QA Testing
 
-Run comprehensive QA tests on the current web application. Uses Chrome extension for intelligent testing, then crystallizes passing tests to Playwright for CI.
+Run comprehensive QA tests on the current web application. Analyzes source code for security and functional issues, then tests through the browser using Chrome extension, and crystallizes passing tests to Playwright for CI.
 
 ## Setup Verification
 
@@ -57,43 +57,72 @@ Execute the `skills/discover-routes.md` skill:
 3. Create `qa-reports/screenshots/`, `qa-reports/flows/`, and `qa-reports/playwright/` directories
 4. Report discovery results to the user
 
-### Phase 2: Test Planning
+### Phase 2: Static Code Analysis
+
+Read `agents/CodeAnalysisAgent.md` and follow its workflow:
+1. Collect source files from the route manifest and project directories
+2. Run security analysis following `skills/analyze-security.md` and `system_files/SecurityPatterns.md`
+3. Run functional analysis following `skills/analyze-functional.md` and `system_files/FunctionalPatterns.md`
+4. Generate dynamic E2E scenarios for browser-testable findings
+5. Save results to `qa-reports/code-analysis.json`
+6. Report findings summary to the user:
+
+```
+Code Analysis Complete
+======================
+Files analyzed: 45
+
+Security Findings:
+  Critical: 1  |  High: 2  |  Medium: 0  |  Low: 0
+
+Functional Findings:
+  High: 2  |  Medium: 2  |  Low: 1
+
+Dynamic E2E Scenarios Generated: 4
+```
+
+### Phase 3: Test Planning
 
 Read `agents/TestOrchestratorAgent.md` and follow its workflow:
 1. Read the route manifest
 2. Check for existing crystallized Playwright scripts in `qa-reports/playwright/`
-3. Determine which flows to run based on the `target` argument
-4. Create a test plan distinguishing:
+3. **Incorporate code analysis findings**: receive `code_analysis_findings` and `dynamic_scenarios` from Phase 2
+4. Route dynamic scenarios to appropriate flows (XSS → test-forms, auth bypass → test-auth, etc.)
+5. Determine which flows to run based on the `target` argument
+6. Create a test plan distinguishing:
    - Flows with crystallized tests → try Playwright first
    - Flows without crystallized tests → Chrome extension
+   - Dynamic scenarios appended to each flow
 
-### Phase 3: Test Execution (Playwright-First for Crystallized Flows)
+### Phase 4: Test Execution (Playwright-First for Crystallized Flows)
 
 For flows that have crystallized Playwright scripts:
 
 1. Run the Playwright script: `npx playwright test qa-reports/playwright/{flow}.spec.ts`
 2. If Playwright **passes** → flow is green, record result, skip Chrome testing for this flow
-3. If Playwright **fails** → fall back to Chrome extension testing (Phase 4)
+3. If Playwright **fails** → fall back to Chrome extension testing (Phase 5)
 4. Record which Playwright tests passed/failed for the report
 
-### Phase 4: Test Execution (Chrome Extension)
+### Phase 5: Test Execution (Chrome Extension)
 
 For flows without crystallized tests, OR flows where Playwright failed:
 
 Follow `agents/BrowserTestAgent.md`:
 1. Read the corresponding skill from `skills/`
 2. Execute it step-by-step using Claude Chrome extension tools
-3. Capture screenshots and log errors
-4. Record the interaction trace (actions, selectors, assertions)
-5. Collect structured results
+3. **Execute dynamic scenarios** for this flow (from code analysis Phase 2)
+4. Capture screenshots and log errors
+5. Record the interaction trace (actions, selectors, assertions)
+6. Collect structured results with enriched failure data
 
 Execute flows in this order:
 1. `test-navigation` — Baseline: can pages load?
 2. `test-forms` — Interactive: do forms work?
 3. `test-auth` — Auth: do login/signup flows work?
 4. `test-responsive` — Visual: does layout adapt?
+5. `test-code-findings` — Dynamic scenarios that didn't map to a standard flow (if any)
 
-### Phase 5: Crystallization
+### Phase 6: Crystallization
 
 For flows that passed Chrome extension testing:
 
@@ -107,13 +136,15 @@ If a flow was previously crystallized but Playwright failed and Chrome re-passed
 - Re-crystallize with updated selectors
 - Note in the report that re-crystallization occurred
 
-### Phase 6: Report Generation
+### Phase 7: Report Generation
 
 Follow `agents/ReportAgent.md`:
-1. Generate per-flow reports in `qa-reports/flows/`
-2. Generate aggregate summary at `qa-reports/summary.md`
-3. Include crystallization status for each flow
-4. List all screenshots captured
+1. Generate code analysis report at `qa-reports/flows/code-analysis.md` using enriched bug format
+2. Generate per-flow E2E reports in `qa-reports/flows/` using enriched bug format for all failures
+3. Generate aggregate summary at `qa-reports/summary.md` with code analysis section
+4. Include crystallization status for each flow
+5. List all screenshots captured
+6. All issues (code analysis + E2E) use the enriched 5-section bug format from `system_files/EnrichedBugFormat.md`
 
 ## Output
 
@@ -125,9 +156,14 @@ QA Testing Complete
 Overall Status: PASS | FAIL
 Pass Rate: XX.X%
 
+Code Analysis:
+  Security: 3 findings (1 critical, 2 medium)
+  Functional: 5 findings (2 high, 3 low)
+  Dynamic E2E scenarios: 4 generated, 3 passed, 1 failed
+
 Flows:
-  Navigation: PASS (12/12 steps) [crystallized]
-  Forms:      FAIL (8/10 steps — 2 errors) [chrome — not crystallized]
+  Navigation: PASS (12/12 steps + 1 dynamic scenario) [crystallized]
+  Forms:      FAIL (8/10 steps + 2 dynamic scenarios — 1 failed) [chrome — not crystallized]
   Auth:       SKIP (no auth pages detected)
   Responsive: PASS (9/9 steps) [re-crystallized — selectors updated]
 
@@ -136,12 +172,14 @@ Crystallization:
   Run in CI: npx playwright test qa-reports/playwright/
 
 Reports:
-  Summary:     qa-reports/summary.md
-  Screenshots: qa-reports/screenshots/ (N files)
+  Summary:       qa-reports/summary.md
+  Code Analysis: qa-reports/flows/code-analysis.md
+  Screenshots:   qa-reports/screenshots/ (N files)
 
 Critical Issues:
-  1. [Forms] Submit button not found on /contact
-  2. [Forms] Validation error not shown for empty email
+  1. [SEC-001] Unsanitized HTML rendering in CommentSection.tsx:42
+  2. [E2E-forms-002] Submit button not found on /contact
+  3. [FUNC-001] Unguarded .map() on undefined in UserList.tsx:23
 ```
 
 ## Reference Files
@@ -151,3 +189,6 @@ When executing, read these system files for guidance:
 - `system_files/PlaywrightMCPTools.md` — Playwright tool reference (crystallization target)
 - `system_files/NextJSPatterns.md` — Next.js conventions
 - `system_files/ReportFormat.md` — Report schema
+- `system_files/SecurityPatterns.md` — Security vulnerability patterns
+- `system_files/FunctionalPatterns.md` — Functional defect patterns
+- `system_files/EnrichedBugFormat.md` — Required bug report format
