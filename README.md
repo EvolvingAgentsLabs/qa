@@ -30,7 +30,7 @@ Inside Claude Code, run:
 
 ```
 /plugin marketplace add EvolvingAgentsLabs/qa
-/plugin install qa-plugin@evolvingagentslabs-qa
+/plugin install qa-plugin@EvolvingAgentsLabs-qa
 ```
 
 Then reload plugins:
