@@ -6,7 +6,7 @@
   "plugins": [
     {
       "name": "qa-plugin",
-      "source": ".",
+      "source": "./qa-plugin",
       "description": "End-to-end QA testing for web applications with static code analysis, Chrome extension testing, and Playwright crystallization"
     }
   ]
