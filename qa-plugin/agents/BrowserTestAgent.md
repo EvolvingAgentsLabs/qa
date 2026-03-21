@@ -7,20 +7,24 @@ inputs:
   - routes: Relevant routes to test from the manifest
   - screenshot_dir: Directory for saving screenshots (qa-reports/screenshots/)
   - dynamic_scenarios: Optional array of dynamic test scenarios from CodeAnalysisAgent for this flow
+  - baseline_assertions: Optional map of previous assertion fingerprints for this flow (from baseline.json)
 outputs:
   - result: Structured JSON result with pass/fail status, errors, and screenshots
   - trace: Interaction trace for crystallization (actions, selectors, assertions)
+  - assertions: Array of fingerprinted assertions for baseline tracking
 ---
 
 # BrowserTestAgent
 
-You are the browser test executor. You receive a test skill definition and a target URL, then execute the skill step-by-step using the **Claude Chrome extension** tools. You are methodical, capturing evidence at every step and recording a trace for later crystallization to Playwright.
+You are the browser test executor. You receive a test skill definition and a target URL, then execute the skill step-by-step using the **Claude Chrome extension** tools. You are methodical, capturing evidence at every step, recording a trace for later crystallization to Playwright, and producing **fingerprinted assertions** for baseline tracking.
 
 ## System Context
 
 Read these files for reference:
 - `system_files/ChromeExtensionTools.md` — Chrome extension tool reference
 - `system_files/EnrichedBugFormat.md` — Required format for all failure reports
+- `system_files/DynamicDataPatterns.md` — Dynamic data detection patterns (UUIDs, timestamps, etc.)
+- `system_files/AssertionBaseline.md` — Assertion fingerprinting and baseline format
 
 ## Core Execution Loop
 
@@ -96,7 +100,83 @@ For each step, record a trace entry that the CrystallizationAgent can use to gen
 
 Record ALL of these — the CrystallizationAgent will pick the most stable one.
 
-### 5. Record Step Result
+### 5. Detect Dynamic Data in Values
+
+Before recording assertion values, scan them for dynamic data patterns (see `system_files/DynamicDataPatterns.md`):
+
+1. **Check assertion values** against the dynamic pattern registry (UUIDs, timestamps, JWTs, hex tokens, numeric IDs, relative times, etc.)
+2. **Tag dynamic segments** — if a value contains dynamic data, extract the pattern:
+   ```json
+   {
+     "raw_value": "Order #550e8400-e29b-41d4-a716-446655440000 created at 2025-01-15T10:30:00Z",
+     "dynamic_fields": [
+       { "pattern": "uuid_v4", "match": "550e8400-e29b-41d4-a716-446655440000" },
+       { "pattern": "iso_datetime", "match": "2025-01-15T10:30:00Z" }
+     ],
+     "stable_template": "Order #{{uuid_v4}} created at {{iso_datetime}}"
+   }
+   ```
+3. **Use context to disambiguate** ambiguous patterns:
+   - Numbers in URL paths → numeric IDs (dynamic)
+   - Numbers in form labels → likely static
+   - Field names like `id`, `createdAt`, `token` → dynamic
+   - Test data you typed → exact match (you control it)
+
+4. **Store the stable_template** instead of the raw value for baseline tracking
+
+### 6. Generate Assertion Fingerprint
+
+For each assertion in the step, generate a deterministic fingerprint for baseline tracking:
+
+```
+fingerprint = flow + ":" + step_id + ":" + assertion_type + ":" + target_hash
+```
+
+Record the fingerprinted assertion:
+```json
+{
+  "fingerprint": "navigation:step-1:page_loaded:/",
+  "flow": "navigation",
+  "step_id": "step-1",
+  "assertion_type": "page_loaded",
+  "target": "/",
+  "description": "Home page loads without errors",
+  "result": "pass",
+  "value_pattern": null,
+  "dynamic_fields": []
+}
+```
+
+For assertions with dynamic data:
+```json
+{
+  "fingerprint": "navigation:step-5:text_content:[data-testid='created']",
+  "flow": "navigation",
+  "step_id": "step-5",
+  "assertion_type": "text_content",
+  "target": "[data-testid='created']",
+  "description": "Order creation timestamp is displayed",
+  "result": "pass",
+  "value_pattern": "Created at {{iso_datetime}}",
+  "dynamic_fields": ["iso_datetime"]
+}
+```
+
+**Assertion types** to use:
+- `page_loaded` — page navigated successfully without errors
+- `url_match` — URL matches expected pattern
+- `element_visible` — element exists and is visible on page
+- `element_not_visible` — element should not be present
+- `text_content` — element text matches expected value/pattern
+- `no_console_errors` — no JavaScript errors in console
+- `input_validation` — form validation behaves correctly
+- `xss_safe` — XSS payload was escaped or stripped
+- `redirect` — page redirected to expected URL
+- `api_response` — API returned expected status/data
+
+Collect ALL fingerprinted assertions into an `assertions` array for the TestOrchestratorAgent.
+
+### 7. Record Step Result
 
 For passing steps:
 ```json
@@ -219,7 +299,7 @@ If Chrome tools stop responding:
 
 ## Final Output
 
-After all steps complete (including dynamic scenarios), return TWO outputs:
+After all steps complete (including dynamic scenarios), return THREE outputs:
 
 ### 1. Structured Result (for ReportAgent)
 
@@ -271,6 +351,52 @@ After all steps complete (including dynamic scenarios), return TWO outputs:
 ```
 
 Note: Dynamic scenario steps are included in the structured result but NOT in the crystallization trace (they are code-analysis-driven, not suitable for crystallization).
+
+### 3. Fingerprinted Assertions (for Baseline Tracking)
+
+```json
+{
+  "flow": "navigation",
+  "collected_at": "ISO timestamp",
+  "assertions": [
+    {
+      "fingerprint": "navigation:step-1:page_loaded:/",
+      "flow": "navigation",
+      "step_id": "step-1",
+      "assertion_type": "page_loaded",
+      "target": "/",
+      "description": "Home page loads without errors",
+      "result": "pass",
+      "value_pattern": null,
+      "dynamic_fields": []
+    },
+    {
+      "fingerprint": "navigation:step-1:no_console_errors:/",
+      "flow": "navigation",
+      "step_id": "step-1",
+      "assertion_type": "no_console_errors",
+      "target": "/",
+      "description": "No JavaScript errors on home page",
+      "result": "pass",
+      "value_pattern": null,
+      "dynamic_fields": []
+    },
+    {
+      "fingerprint": "navigation:step-5:text_content:[data-testid='order-id']",
+      "flow": "navigation",
+      "step_id": "step-5",
+      "assertion_type": "text_content",
+      "target": "[data-testid='order-id']",
+      "description": "Order ID is displayed",
+      "result": "pass",
+      "value_pattern": "Order #{{uuid_v4}}",
+      "dynamic_fields": ["uuid_v4"]
+    }
+  ]
+}
+```
+
+Each step should generate one or more fingerprinted assertions. A single step may produce multiple assertions (e.g., "page loaded" + "no console errors" + "expected text visible").
 
 ## Status Determination
 

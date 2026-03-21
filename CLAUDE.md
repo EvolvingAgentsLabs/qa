@@ -2,12 +2,14 @@
 
 ## Overview
 
-This plugin provides end-to-end testing for web applications using a **four-phase architecture**:
+This plugin provides end-to-end testing for web applications using a **six-phase architecture**:
 
 1. **Static Code Analysis** — Claude analyzes application source code for security vulnerabilities and functional defects, generating dynamic E2E scenarios for browser-testable findings
 2. **Chrome Extension (Primary)** — Claude tests pages using the Claude in Chrome extension for intelligent, adaptive exploration, including dynamic scenarios from code analysis
-3. **Crystallization** — Successful Chrome tests are analyzed and converted to Playwright scripts for repeatable CI automation
+3. **Crystallization** — Successful Chrome tests are analyzed and converted to Playwright scripts for repeatable CI automation, with dynamic data-aware assertions
 4. **Fallback Loop** — If crystallized Playwright tests fail (e.g., page was updated), Claude re-tests with the Chrome extension and re-crystallizes
+5. **Assertion Baseline Tracking** — Every assertion is fingerprinted and tracked across runs. Diffs detect regression coverage drift — "what did we stop checking for"
+6. **Dynamic Data Handling** — UUIDs, timestamps, JWTs, and other dynamic values are detected and matched with patterns instead of exact values, making tests stable across runs
 
 ## Prerequisites
 
@@ -38,7 +40,7 @@ npx playwright install
 
 The application's dev server must be running before tests execute. The plugin checks for a server on `localhost:3000` by default. If using a different port, pass it as an argument.
 
-## Four-Phase Architecture
+## Architecture
 
 ### Phase 1: Static Code Analysis
 
@@ -65,6 +67,7 @@ Claude uses the Chrome extension to browse your app like a real user:
 After a Chrome test passes, the CrystallizationAgent analyzes the test trace and generates a Playwright script:
 - Maps text-based element descriptions to stable selectors (`data-testid`, ARIA roles)
 - Converts navigation and interaction steps to Playwright API calls
+- Detects dynamic data (UUIDs, timestamps, tokens) and uses regex matchers instead of exact values
 - Preserves assertions and screenshot capture points
 - Saves scripts to `qa-reports/playwright/`
 
@@ -80,6 +83,25 @@ When running subsequent QA passes:
 5. If Chrome extension passes → re-crystallize with updated selectors
 6. If Chrome extension also fails → genuine regression, report it
 
+### Phase 5: Assertion Baseline Tracking
+
+Every assertion executed during a QA run gets a **fingerprint** — a stable identifier based on its flow, step, type, and target. These fingerprints are collected into a **baseline** that persists in `qa-reports/baseline.json`. On subsequent runs, the current assertion set is diffed against the baseline to detect:
+
+- **Added assertions**: New checks introduced (coverage growth)
+- **Dropped assertions**: Checks that existed before but are missing now (coverage drift)
+- **Changed assertions**: Same check but different expected value
+- **Resolved findings**: Code analysis issues that were fixed
+
+The key metric: **coverage score** = `current_assertions / max_historical_assertions * 100`. If the score drops, the report flags it as "regression coverage drift" — meaning the test suite is checking for fewer things than before.
+
+### Phase 6: Dynamic Data Handling
+
+UUIDs, timestamps, JWTs, session tokens, and other values that change between runs are automatically detected using a pattern registry (see `system_files/DynamicDataPatterns.md`). When detected:
+
+- **In assertions**: The value is stored as a template (e.g., `"Order #{{uuid_v4}}"`) instead of the raw value
+- **In crystallized Playwright scripts**: Regex matchers are used instead of exact string checks
+- **In the baseline**: Dynamic fields are excluded from fingerprints so assertions stay stable across runs
+
 ## Conventions
 
 ### Report Output
@@ -87,11 +109,12 @@ When running subsequent QA passes:
 All test reports are written to `qa-reports/` in the project root:
 - `qa-reports/routes.json` — Discovered route manifest
 - `qa-reports/code-analysis.json` — Structured code analysis findings
-- `qa-reports/summary.md` — Aggregate pass/fail summary
+- `qa-reports/baseline.json` — Assertion baseline with history across runs
+- `qa-reports/summary.md` — Aggregate pass/fail summary with coverage drift section
 - `qa-reports/screenshots/` — All captured screenshots
 - `qa-reports/flows/` — Per-flow detailed reports
 - `qa-reports/flows/code-analysis.md` — Code analysis detailed report with enriched bug format
-- `qa-reports/playwright/` — Crystallized Playwright scripts
+- `qa-reports/playwright/` — Crystallized Playwright scripts (with dynamic data-aware assertions)
 - `qa-reports/crystallization.json` — Crystallization status manifest
 
 ### Code Analysis Output

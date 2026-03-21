@@ -262,6 +262,152 @@ Dynamic E2E Scenarios Generated: 4
 {enriched bug format with all 5 sections}
 ```
 
+## Assertion Baseline (`qa-reports/baseline.json`)
+
+```json
+{
+  "version": 2,
+  "created_at": "2025-01-11T10:00:00Z",
+  "updated_at": "2025-01-15T10:45:00Z",
+  "run_count": 5,
+  "max_assertion_count": 34,
+  "assertions": {
+    "nav-home-load": {
+      "fingerprint": "navigation:step-1:page_loaded:/",
+      "flow": "navigation",
+      "step_id": "step-1",
+      "assertion_type": "page_loaded",
+      "target": "/",
+      "description": "Home page loads without errors",
+      "first_seen": "2025-01-11T10:00:00Z",
+      "last_seen": "2025-01-15T10:45:00Z",
+      "last_result": "pass",
+      "consecutive_passes": 5,
+      "total_passes": 5,
+      "total_failures": 0,
+      "total_runs": 5,
+      "value_pattern": null,
+      "dynamic_fields": [],
+      "dropped_at": null
+    },
+    "forms-email-validation": {
+      "fingerprint": "forms:step-4:input_validation:input[type=email]",
+      "flow": "forms",
+      "step_id": "step-4",
+      "assertion_type": "input_validation",
+      "target": "input[type=email]",
+      "description": "Email input validates format",
+      "first_seen": "2025-01-12T10:00:00Z",
+      "last_seen": "2025-01-15T10:45:00Z",
+      "last_result": "pass",
+      "consecutive_passes": 4,
+      "total_passes": 4,
+      "total_failures": 0,
+      "total_runs": 4,
+      "value_pattern": "{{email_format}}",
+      "dynamic_fields": [],
+      "dropped_at": null
+    },
+    "nav-order-created": {
+      "fingerprint": "navigation:step-5:text_content:[data-testid='created']",
+      "flow": "navigation",
+      "step_id": "step-5",
+      "assertion_type": "text_content",
+      "target": "[data-testid='created']",
+      "description": "Order creation timestamp is displayed",
+      "first_seen": "2025-01-11T10:00:00Z",
+      "last_seen": "2025-01-15T10:45:00Z",
+      "last_result": "pass",
+      "consecutive_passes": 5,
+      "total_passes": 5,
+      "total_failures": 0,
+      "total_runs": 5,
+      "value_pattern": "Created at {{iso_datetime}}",
+      "dynamic_fields": ["iso_datetime"],
+      "dropped_at": null
+    },
+    "code-SEC-001": {
+      "fingerprint": "code-analysis:SEC-001:vulnerability_check:components/CommentSection.tsx:42",
+      "flow": "code-analysis",
+      "step_id": "SEC-001",
+      "assertion_type": "vulnerability_check",
+      "target": "components/CommentSection.tsx:42",
+      "description": "XSS: dangerouslySetInnerHTML without sanitization",
+      "first_seen": "2025-01-11T10:00:00Z",
+      "last_seen": "2025-01-15T10:45:00Z",
+      "last_result": "fail",
+      "consecutive_passes": 0,
+      "total_passes": 0,
+      "total_failures": 5,
+      "total_runs": 5,
+      "value_pattern": null,
+      "dynamic_fields": [],
+      "dropped_at": null
+    }
+  },
+  "history": [
+    {
+      "run_at": "2025-01-15T10:45:00Z",
+      "run_number": 5,
+      "total_assertions": 34,
+      "passed": 32,
+      "failed": 2,
+      "added": 2,
+      "dropped": 0,
+      "changed": 1,
+      "coverage_score": 100.0,
+      "flows_tested": ["navigation", "forms", "responsive", "code-analysis"]
+    },
+    {
+      "run_at": "2025-01-14T10:30:00Z",
+      "run_number": 4,
+      "total_assertions": 32,
+      "passed": 30,
+      "failed": 2,
+      "added": 1,
+      "dropped": 0,
+      "changed": 0,
+      "coverage_score": 100.0,
+      "flows_tested": ["navigation", "forms", "auth", "responsive", "code-analysis"]
+    }
+  ]
+}
+```
+
+### Baseline Diff (Internal — passed from TestOrchestratorAgent to ReportAgent)
+
+```json
+{
+  "is_first_run": false,
+  "run_number": 6,
+  "previous_assertion_count": 34,
+  "current_assertion_count": 36,
+  "max_historical_count": 36,
+  "added": [
+    {
+      "fingerprint": "forms:step-7:input_validation:input[type=tel]",
+      "flow": "forms",
+      "description": "Phone input validates format"
+    }
+  ],
+  "dropped": [],
+  "changed": [
+    {
+      "fingerprint": "forms:step-4:input_validation:input[type=email]",
+      "flow": "forms",
+      "change": "Expected pattern updated: simple format → RFC 5322"
+    }
+  ],
+  "regressions": [],
+  "resolved_findings": [],
+  "stable_count": 33,
+  "coverage_score": 100.0,
+  "coverage_drift": 0.0,
+  "partial_run": false,
+  "flows_tested": ["navigation", "forms", "responsive", "code-analysis"]
+}
+```
+
 ## Crystallization Manifest (`qa-reports/crystallization.json`)
 
 ```json
@@ -276,7 +422,11 @@ Dynamic E2E Scenarios Generated: 4
       "steps_crystallized": 12,
       "steps_skipped": 0,
       "selector_stability": "high",
-      "notes": "All selectors use data-testid or ARIA roles"
+      "dynamic_data_handling": "dynamic_handled",
+      "dynamic_patterns_used": ["uuid_v4", "iso_datetime"],
+      "assertions_with_patterns": 3,
+      "assertions_exact": 9,
+      "notes": "All selectors use data-testid or ARIA roles. 3 assertions use regex matchers for dynamic data."
     },
     {
       "name": "forms",
@@ -286,6 +436,10 @@ Dynamic E2E Scenarios Generated: 4
       "steps_crystallized": 8,
       "steps_skipped": 2,
       "selector_stability": "moderate",
+      "dynamic_data_handling": "all_static",
+      "dynamic_patterns_used": [],
+      "assertions_with_patterns": 0,
+      "assertions_exact": 8,
       "notes": "2 steps use text content selectors"
     },
     {
@@ -296,6 +450,10 @@ Dynamic E2E Scenarios Generated: 4
       "steps_crystallized": 6,
       "steps_skipped": 3,
       "selector_stability": "moderate",
+      "dynamic_data_handling": "dynamic_handled",
+      "dynamic_patterns_used": ["jwt_token"],
+      "assertions_with_patterns": 1,
+      "assertions_exact": 5,
       "notes": "OAuth and CAPTCHA steps not crystallizable"
     },
     {
@@ -306,6 +464,10 @@ Dynamic E2E Scenarios Generated: 4
       "steps_crystallized": 9,
       "steps_skipped": 0,
       "selector_stability": "high",
+      "dynamic_data_handling": "all_static",
+      "dynamic_patterns_used": [],
+      "assertions_with_patterns": 0,
+      "assertions_exact": 9,
       "notes": "Viewport changes + navigation, all stable"
     }
   ]
@@ -318,6 +480,7 @@ Dynamic E2E Scenarios Generated: 4
 # QA Test Summary
 
 **Run at**: {ISO timestamp}
+**Run #**: {run_number}
 **Total Duration**: {seconds}s
 **Overall Status**: PASS | FAIL
 
@@ -350,6 +513,32 @@ Dynamic E2E Scenarios: 4 generated, 3 passed, 1 failed
 - **Pass Rate**: 93.5%
 - **Crystallization Rate**: 75.0% (3/4 flows)
 - **Code Findings**: 8 (1 critical, 4 high, 2 medium, 1 low)
+- **Assertion Baseline**: 34 assertions tracked (run #5)
+- **Coverage Score**: 100.0%
+
+## Coverage Drift
+
+**Baseline**: 34 assertions tracked across 5 runs
+**This Run**: 34 assertions (32 passed, 2 failed)
+**Coverage Score**: 100.0% (no drift)
+
+### Added Assertions (+2)
+| Assertion | Flow | Description |
+|-----------|------|-------------|
+| forms-phone-validation | forms | Phone input validates format |
+| nav-404-check | navigation | 404 page shows correct message |
+
+### Dropped Assertions (-0)
+No assertions were dropped this run.
+
+### Coverage Trend (Last 5 Runs)
+| Run | Date | Assertions | Added | Dropped | Score |
+|-----|------|------------|-------|---------|-------|
+| #5  | Jan 15 | 34 | +2 | -0 | 100.0% |
+| #4  | Jan 14 | 32 | +1 | -0 | 100.0% |
+| #3  | Jan 13 | 31 | +3 | -1 | 96.9% |
+| #2  | Jan 12 | 29 | +5 | -0 | 100.0% |
+| #1  | Jan 11 | 24 | +24 | -0 | 100.0% |
 
 ## Crystallization Summary
 

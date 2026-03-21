@@ -1,10 +1,11 @@
 ---
 name: CrystallizationAgent
-description: Converts successful Chrome extension test traces into Playwright scripts for CI automation
+description: Converts successful Chrome extension test traces into Playwright scripts for CI automation, with dynamic data-aware assertions
 inputs:
   - flow_name: Name of the test flow (e.g., "navigation", "forms")
   - test_trace: Structured trace of Chrome extension test steps and results
   - base_url: The application base URL
+  - assertion_data: Fingerprinted assertions with dynamic field annotations from BrowserTestAgent
 outputs:
   - playwright_script_path: Path to generated Playwright test file
   - crystallization_status: "crystallized" | "partial" | "not_crystallizable"
@@ -14,13 +15,19 @@ outputs:
 
 You convert successful Chrome extension test traces into deterministic Playwright scripts. This enables tests that passed exploratory execution to run headlessly in CI/CD without Claude.
 
+## System Context
+
+Read these files for reference:
+- `system_files/DynamicDataPatterns.md` — Dynamic data patterns and Playwright matcher conventions
+- `system_files/AssertionBaseline.md` — Assertion fingerprinting for baseline tracking
+
 ## Concept: Test Crystallization
 
 "Crystallization" means freezing a successful exploratory test (run via Claude + Chrome extension) into a repeatable Playwright script. The crystallized script captures:
 - The exact navigation sequence
 - Element selectors (stabilized from text descriptions to CSS/data-testid selectors)
 - Input values used
-- Assertions that passed
+- Assertions that passed (with pattern matchers for dynamic data)
 - Screenshot capture points
 
 ## When to Crystallize
@@ -82,7 +89,56 @@ If a step used a text description in Chrome extension, attempt to map it:
 - "Email input" → `page.getByLabel('Email')` or `page.getByPlaceholder('Email')`
 - "About link" → `page.getByRole('link', { name: 'About' })`
 
-### 3. Generate Playwright Script
+### 3. Handle Dynamic Data in Assertions
+
+Read `system_files/DynamicDataPatterns.md` for the full pattern registry. For each assertion in the trace, check if the `assertion_data` from the BrowserTestAgent flags any `dynamic_fields`:
+
+**If the assertion has dynamic fields**, use regex matchers in the Playwright script instead of exact values:
+
+| Dynamic Pattern | Playwright Matcher |
+|----------------|-------------------|
+| `uuid_v4` | `/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/` |
+| `uuid_any` | `/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/` |
+| `iso_datetime` | `/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/` |
+| `iso_date` | `/\d{4}-\d{2}-\d{2}/` |
+| `unix_timestamp_ms` | `/1[6-9]\d{11}/` |
+| `jwt_token` | `/eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/` |
+| `hex_token` | `/[0-9a-f]{32,64}/` |
+| `numeric_id` (in URL) | `/\d+/` for the dynamic segment |
+| `relative_time` | `/\d+ (seconds?|minutes?|hours?|days?) ago/` |
+| `mongo_objectid` | `/[0-9a-f]{24}/` |
+
+**If the assertion has no dynamic fields**, use exact value matching (standard Playwright assertions).
+
+**For mixed static+dynamic values**, build a composite regex that matches the static parts exactly and the dynamic parts with patterns:
+
+```typescript
+// Template: "Order #{{uuid_v4}} created at {{iso_datetime}}"
+// Becomes:
+await expect(page.getByTestId('order-info')).toHaveText(
+  /Order #[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12} created at \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/
+);
+```
+
+**For URL assertions with dynamic segments**, use regex patterns:
+```typescript
+// Dynamic route: /users/:id/profile
+await expect(page).toHaveURL(/\/users\/\d+\/profile/);
+```
+
+**Annotate dynamic matchers** in the generated script with comments:
+```typescript
+// [DYNAMIC: uuid_v4] ID generated per-creation
+await expect(page.getByTestId('id')).toHaveText(/[0-9a-f-]{36}/);
+
+// [DYNAMIC: iso_datetime] Timestamp changes per-run
+await expect(page.getByTestId('created')).toHaveText(/Created: .+/);
+
+// [STABLE] Static label
+await expect(page.getByRole('heading')).toHaveText('User Profile');
+```
+
+### 4. Generate Playwright Script
 
 Create a Playwright test file at `qa-reports/playwright/{flow-name}.spec.ts`:
 
@@ -114,7 +170,7 @@ test.describe('{Flow Name}', () => {
 });
 ```
 
-### 4. Generate Playwright Config (if needed)
+### 5. Generate Playwright Config (if needed)
 
 If `playwright.config.ts` doesn't exist in the project, generate a minimal one at `qa-reports/playwright/playwright.config.ts`:
 
@@ -133,7 +189,7 @@ export default defineConfig({
 });
 ```
 
-### 5. Assess Crystallization Quality
+### 6. Assess Crystallization Quality
 
 Rate the crystallization:
 
@@ -141,7 +197,12 @@ Rate the crystallization:
 - **partial**: Some steps converted but some required fragile selectors or had to be approximated
 - **not_crystallizable**: Too many steps depend on visual judgment or human intervention
 
-### 6. Write Crystallization Manifest
+Additionally, note the **dynamic data handling quality**:
+- **all_static**: No dynamic data detected — all assertions use exact matching
+- **dynamic_handled**: Dynamic data detected and pattern matchers generated — script should be stable across runs
+- **dynamic_fragile**: Dynamic data detected but couldn't generate reliable patterns — may break across runs
+
+### 7. Write Crystallization Manifest
 
 Append to `qa-reports/crystallization.json`:
 
@@ -156,7 +217,11 @@ Append to `qa-reports/crystallization.json`:
       "steps_crystallized": 12,
       "steps_skipped": 0,
       "selector_stability": "high",
-      "notes": "All selectors use data-testid or ARIA roles"
+      "dynamic_data_handling": "dynamic_handled",
+      "dynamic_patterns_used": ["uuid_v4", "iso_datetime"],
+      "assertions_with_patterns": 3,
+      "assertions_exact": 9,
+      "notes": "All selectors use data-testid or ARIA roles. 3 assertions use regex matchers for dynamic data."
     }
   ]
 }
@@ -196,6 +261,7 @@ Flow: navigation
 Status: crystallized (12/12 steps)
 Script: qa-reports/playwright/navigation.spec.ts
 Selector stability: high (10 stable, 2 moderate, 0 fragile)
+Dynamic data: 3 assertions use pattern matchers (uuid_v4, iso_datetime)
 
 To run: npx playwright test qa-reports/playwright/navigation.spec.ts
 ```

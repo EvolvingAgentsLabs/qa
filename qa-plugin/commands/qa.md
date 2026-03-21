@@ -49,6 +49,31 @@ If the user passed a URL argument or the project uses a different port, use that
 
 ## Test Execution
 
+### Phase 0: Load Assertion Baseline
+
+Check for an existing assertion baseline at `qa-reports/baseline.json`:
+
+1. If the file exists, load it and note:
+   - Run number (this will be run N+1)
+   - Total tracked assertions
+   - Previous coverage score
+   - Report to user:
+   ```
+   Assertion Baseline Loaded
+   =========================
+   Previous runs: 5
+   Tracked assertions: 34
+   Last coverage score: 100.0%
+   ```
+
+2. If the file doesn't exist, this is the first run:
+   ```
+   No assertion baseline found — this is the first run.
+   A baseline will be created from this run's assertions.
+   ```
+
+The baseline will be passed to the TestOrchestratorAgent for incremental tracking.
+
 ### Phase 1: Route Discovery
 
 Execute the `skills/discover-routes.md` skill:
@@ -136,15 +161,52 @@ If a flow was previously crystallized but Playwright failed and Chrome re-passed
 - Re-crystallize with updated selectors
 - Note in the report that re-crystallization occurred
 
-### Phase 7: Report Generation
+### Phase 7: Assertion Baseline Update
+
+Follow `system_files/AssertionBaseline.md`:
+1. Collect all fingerprinted assertions from every flow's BrowserTestAgent output
+2. Add code analysis findings as assertions (fingerprint: `code-{finding_id}`)
+3. Diff current assertions against the baseline (see TestOrchestratorAgent step 9)
+4. Classify dropped assertions (regression vs. expected vs. resolved)
+5. Calculate coverage score and drift percentage
+6. Update `qa-reports/baseline.json` with new/updated/dropped assertions
+7. Append run entry to baseline history
+
+Report baseline update to user:
+```
+Assertion Baseline Updated
+==========================
+Run #6 | Assertions: 34 (+2 new, -0 dropped, ~1 changed)
+Coverage Score: 100.0% (no drift)
+Baseline: qa-reports/baseline.json
+```
+
+If regressions detected:
+```
+⚠ Assertion Baseline Updated
+==============================
+Run #6 | Assertions: 30 (+1 new, -5 dropped, ~0 changed)
+Coverage Score: 88.2% (drift detected!)
+
+DROPPED ASSERTIONS (regressions):
+  - forms:step-3:element_visible:button[type=submit] — Submit button visibility check
+  - forms:step-5:input_validation:email — Email format validation
+  - ... (3 more)
+
+These checks were previously passing but are no longer being tested.
+Review qa-reports/summary.md for details.
+```
+
+### Phase 8: Report Generation
 
 Follow `agents/ReportAgent.md`:
 1. Generate code analysis report at `qa-reports/flows/code-analysis.md` using enriched bug format
 2. Generate per-flow E2E reports in `qa-reports/flows/` using enriched bug format for all failures
-3. Generate aggregate summary at `qa-reports/summary.md` with code analysis section
+3. Generate aggregate summary at `qa-reports/summary.md` with code analysis section and **coverage drift section**
 4. Include crystallization status for each flow
-5. List all screenshots captured
-6. All issues (code analysis + E2E) use the enriched 5-section bug format from `system_files/EnrichedBugFormat.md`
+5. Include **assertion baseline diff** with added/dropped/changed tables and coverage trend
+6. List all screenshots captured
+7. All issues (code analysis + E2E) use the enriched 5-section bug format from `system_files/EnrichedBugFormat.md`
 
 ## Output
 
@@ -155,6 +217,7 @@ QA Testing Complete
 ===================
 Overall Status: PASS | FAIL
 Pass Rate: XX.X%
+Run #6 | Coverage Score: 100.0%
 
 Code Analysis:
   Security: 3 findings (1 critical, 2 medium)
@@ -167,19 +230,34 @@ Flows:
   Auth:       SKIP (no auth pages detected)
   Responsive: PASS (9/9 steps) [re-crystallized — selectors updated]
 
+Assertion Baseline:
+  Tracked assertions: 34 (+2 added, -0 dropped, ~1 changed)
+  Coverage score: 100.0% (no drift from peak)
+  Baseline file: qa-reports/baseline.json
+
 Crystallization:
   Playwright scripts: qa-reports/playwright/ (3 flows)
+  Dynamic data: 5 assertions use pattern matchers (uuid, timestamp)
   Run in CI: npx playwright test qa-reports/playwright/
 
 Reports:
   Summary:       qa-reports/summary.md
   Code Analysis: qa-reports/flows/code-analysis.md
+  Baseline:      qa-reports/baseline.json
   Screenshots:   qa-reports/screenshots/ (N files)
 
 Critical Issues:
   1. [SEC-001] Unsanitized HTML rendering in CommentSection.tsx:42
   2. [E2E-forms-002] Submit button not found on /contact
   3. [FUNC-001] Unguarded .map() on undefined in UserList.tsx:23
+```
+
+If coverage drift is detected, add a warning:
+```
+⚠ COVERAGE DRIFT DETECTED
+  5 assertions dropped since run #4 (coverage: 85.3%)
+  The test suite is checking for FEWER things than before.
+  See "Coverage Drift" section in qa-reports/summary.md
 ```
 
 ## Reference Files
@@ -192,3 +270,5 @@ When executing, read these system files for guidance:
 - `system_files/SecurityPatterns.md` — Security vulnerability patterns
 - `system_files/FunctionalPatterns.md` — Functional defect patterns
 - `system_files/EnrichedBugFormat.md` — Required bug report format
+- `system_files/AssertionBaseline.md` — Assertion baseline tracking and coverage drift
+- `system_files/DynamicDataPatterns.md` — Dynamic data detection (UUIDs, timestamps, etc.)

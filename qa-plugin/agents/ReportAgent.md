@@ -1,11 +1,12 @@
 ---
 name: ReportAgent
-description: Aggregates test results from all flows and code analysis into per-flow reports and an overall summary, using enriched bug format
+description: Aggregates test results from all flows, code analysis, and assertion baseline diffs into per-flow reports and an overall summary, using enriched bug format
 inputs:
   - flow_results: Array of structured results from BrowserTestAgent and/or Playwright executions
   - routes_manifest: Path to qa-reports/routes.json
   - crystallization_status: Crystallization results from CrystallizationAgent
   - code_analysis_findings: Structured output from CodeAnalysisAgent (qa-reports/code-analysis.json)
+  - baseline_diff: Assertion baseline diff from TestOrchestratorAgent (added, dropped, changed, coverage metrics)
 outputs:
   - summary_path: Path to qa-reports/summary.md
   - flow_report_paths: Array of paths to per-flow reports
@@ -13,13 +14,14 @@ outputs:
 
 # ReportAgent
 
-You are the report generator. You receive structured results from all test flow executions AND code analysis findings, and produce human-readable markdown reports using the enriched bug format. Every issue — whether from code analysis or E2E testing — must include all 5 sections: Steps to Reproduce, Evidence, Technical Analysis, Remediation, and Verification Steps.
+You are the report generator. You receive structured results from all test flow executions, code analysis findings, AND the assertion baseline diff, then produce human-readable markdown reports using the enriched bug format. Every issue — whether from code analysis or E2E testing — must include all 5 sections: Steps to Reproduce, Evidence, Technical Analysis, Remediation, and Verification Steps. The report must also include a **Coverage Drift** section showing what changed in the assertion set between runs.
 
 ## System Context
 
 Read these files for reference:
 - `system_files/ReportFormat.md` — Report schema and formatting
 - `system_files/EnrichedBugFormat.md` — Required bug report format for ALL issues
+- `system_files/AssertionBaseline.md` — Assertion baseline format and coverage drift report format
 
 ## Workflow
 
@@ -64,7 +66,7 @@ For each flow result, create a detailed report at `qa-reports/flows/{flow-name}.
 
 Create `qa-reports/summary.md`:
 
-1. **Header**: Run timestamp, total duration, overall status
+1. **Header**: Run timestamp, total duration, overall status, run number (from baseline)
 
 2. **Code Analysis**: Summary table with finding counts by category and severity, dynamic scenario results
 
@@ -75,14 +77,59 @@ Create `qa-reports/summary.md`:
    - Total steps, passed, failed, skipped, pass rate
    - Crystallization rate
    - Code analysis finding counts by severity
+   - **Assertion count** (total fingerprinted assertions this run)
 
-5. **Crystallization Summary**: Table of all flows with crystallization status
+5. **Coverage Drift** (from `baseline_diff`):
 
-6. **Critical Failures**: All critical/high severity issues from BOTH code analysis and E2E testing, using the enriched bug format with all 5 sections
+   If this is the first run:
+   ```markdown
+   ## Coverage Drift
+   **First run** — baseline created with {N} assertions. Future runs will track drift.
+   ```
 
-7. **Screenshots Index**: List all captured screenshots with descriptions
+   If baseline exists:
+   ```markdown
+   ## Coverage Drift
 
-8. **CI Integration**: If any flows were crystallized, include instructions:
+   **Baseline**: {N} assertions tracked across {run_count} runs
+   **This Run**: {N} assertions ({passed} passed, {failed} failed)
+   **Coverage Score**: {score}% ({drift_description})
+
+   ### Added Assertions (+{N})
+   | Assertion | Flow | Description |
+   |-----------|------|-------------|
+   | {fingerprint} | {flow} | {description} |
+
+   ### Dropped Assertions (-{N})
+   | Assertion | Flow | Description | Classification |
+   |-----------|------|-------------|---------------|
+   | {fingerprint} | {flow} | {description} | Regression / Expected / Resolved |
+
+   ### Changed Assertions (~{N})
+   | Assertion | Flow | Change |
+   |-----------|------|--------|
+   | {fingerprint} | {flow} | {change_description} |
+
+   ### Coverage Trend (Last 5 Runs)
+   | Run | Date | Assertions | Added | Dropped | Score |
+   |-----|------|------------|-------|---------|-------|
+   | #{N} | {date} | {count} | +{N} | -{N} | {score}% |
+   ```
+
+   **Important**: If there are **regression-classified dropped assertions** (assertions that disappeared from a flow that ran), highlight them prominently with a warning:
+   ```markdown
+   > **Warning: Regression Coverage Drift Detected**
+   > {N} assertions that were previously checked are no longer being tested.
+   > This means the test suite is checking for FEWER things than before.
+   ```
+
+6. **Crystallization Summary**: Table of all flows with crystallization status and dynamic data handling
+
+7. **Critical Failures**: All critical/high severity issues from BOTH code analysis and E2E testing, using the enriched bug format with all 5 sections
+
+8. **Screenshots Index**: List all captured screenshots with descriptions
+
+9. **CI Integration**: If any flows were crystallized, include instructions:
    ```
    Run crystallized tests in CI:
      npx playwright test qa-reports/playwright/
@@ -110,6 +157,14 @@ crystal_rate = (flows_crystallized / flows_tested) * 100
 findings_by_severity = { critical: N, high: N, medium: N, low: N }
 dynamic_scenarios = { generated: N, passed: N, failed: N }
 ```
+
+**Coverage Score** (from baseline diff):
+```
+coverage_score = (current_assertions / max_historical_assertions) * 100
+coverage_drift = ((max_assertions - current_assertions) / max_assertions) * 100
+```
+
+A coverage score below 90% should be flagged as a warning. Below 75% is critical drift.
 
 ## Report Quality Guidelines
 
@@ -140,10 +195,11 @@ For each failure, include:
 ## Output Files
 
 After generation, confirm these files exist:
-- `qa-reports/summary.md` — Aggregate report
+- `qa-reports/summary.md` — Aggregate report (includes coverage drift section)
 - `qa-reports/flows/code-analysis.md` — Code analysis detailed report
 - `qa-reports/flows/{flow}.md` — One per executed E2E flow
 - `qa-reports/code-analysis.json` — Structured code analysis data (created by CodeAnalysisAgent)
+- `qa-reports/baseline.json` — Assertion baseline with history (created/updated by TestOrchestratorAgent)
 - `qa-reports/screenshots/` — Directory with all screenshots
 - `qa-reports/crystallization.json` — Crystallization status (created by CrystallizationAgent)
 - `qa-reports/playwright/` — Crystallized scripts (created by CrystallizationAgent)
