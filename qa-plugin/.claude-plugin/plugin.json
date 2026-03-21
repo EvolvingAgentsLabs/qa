@@ -2,32 +2,19 @@
   "name": "qa-plugin",
   "version": "0.3.0",
   "description": "End-to-end QA testing for web applications with static code analysis, Chrome extension testing, and Playwright crystallization",
-  "author": "evolvingagents",
-  "commands": ["commands/qa.md"],
-  "agents": [
-    "agents/CodeAnalysisAgent.md",
-    "agents/TestOrchestratorAgent.md",
-    "agents/BrowserTestAgent.md",
-    "agents/CrystallizationAgent.md",
-    "agents/ReportAgent.md"
-  ],
-  "skills": [
-    "skills/discover-routes.md",
-    "skills/analyze-security.md",
-    "skills/analyze-functional.md",
-    "skills/test-navigation.md",
-    "skills/test-forms.md",
-    "skills/test-auth.md",
-    "skills/test-responsive.md"
-  ],
-  "system_files": [
-    "system_files/ChromeExtensionTools.md",
-    "system_files/PlaywrightMCPTools.md",
-    "system_files/NextJSPatterns.md",
-    "system_files/ReportFormat.md",
-    "system_files/TestFlowTemplate.md",
-    "system_files/SecurityPatterns.md",
-    "system_files/FunctionalPatterns.md",
-    "system_files/EnrichedBugFormat.md"
+  "author": {
+    "name": "Evolving Agents Labs"
+  },
+  "homepage": "https://github.com/EvolvingAgentsLabs/qa",
+  "license": "MIT",
+  "keywords": [
+    "qa",
+    "testing",
+    "e2e",
+    "chrome-extension",
+    "playwright",
+    "nextjs",
+    "code-analysis",
+    "security"
   ]
 }
