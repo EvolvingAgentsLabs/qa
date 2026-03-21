@@ -24,12 +24,28 @@ flowchart TD
     I --> R
 ```
 
+## Installation
+
+Inside Claude Code, run:
+
+```
+/plugin marketplace add EvolvingAgentsLabs/qa
+/plugin install qa-plugin@evolvingagentslabs-qa
+```
+
+Then reload plugins:
+
+```
+/reload-plugins
+```
+
 ## Quick Start
 
-1. Install the [Claude in Chrome extension](https://chromewebstore.google.com/detail/claude/fcoeoabgfenejglbffodgkkbkcdhcgfn) (v1.0.36+)
-2. Start your dev server
-3. Start Claude Code with Chrome: `claude --chrome`
-4. Run `/qa`
+1. Install the plugin (see above)
+2. Install the [Claude in Chrome extension](https://chromewebstore.google.com/detail/claude/fcoeoabgfenejglbffodgkkbkcdhcgfn) (v1.0.36+)
+3. Start your dev server
+4. Start Claude Code with Chrome: `claude --chrome`
+5. Run `/qa`
 
 ## Usage
 

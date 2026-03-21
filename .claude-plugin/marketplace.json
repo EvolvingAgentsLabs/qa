@@ -1,0 +1,11 @@
+{
+  "name": "evolvingagentslabs-qa",
+  "description": "QA plugins by EvolvingAgentsLabs",
+  "plugins": [
+    {
+      "name": "qa-plugin",
+      "description": "End-to-end QA testing for web applications with static code analysis, Chrome extension testing, and Playwright crystallization",
+      "source": "."
+    }
+  ]
+}
