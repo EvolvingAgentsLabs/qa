@@ -2,18 +2,20 @@
 
 ## Overview
 
-This plugin provides end-to-end testing for web applications using a **ten-phase architecture**:
+This plugin provides agent-native QA and optimization for web applications using a **twelve-phase architecture**:
 
-1. **Static Code Analysis** — Claude analyzes application source code for security vulnerabilities (including domain-specific patterns like HIPAA for healthcare) and functional defects, generating dynamic E2E scenarios for browser-testable findings
-2. **Persona Identification & Simulation** — Claude identifies user persona types from the code (auth roles, route guards, UI conditionals, data models), generates 3 distinct persona instances per type with different behavioral profiles, and simulates their journeys. Visitor personas are always generated regardless of auth system.
-3. **Chrome Extension (Primary)** — Claude tests pages using the Claude in Chrome extension for intelligent, adaptive exploration, including dynamic scenarios from code analysis and persona-driven journeys
-4. **Crystallization** — Chrome tests are crystallized to Playwright scripts for CI. Supports **partial crystallization** — passing steps are crystallized even when other steps fail, with `test.skip()` for failing steps.
-5. **Fallback Loop** — If crystallized Playwright tests fail (e.g., page was updated), Claude re-tests with the Chrome extension and re-crystallizes
-6. **Assertion Baseline Tracking** — Every assertion is fingerprinted and tracked across runs. Diffs detect regression coverage drift — "what did we stop checking for"
-7. **Dynamic Data Handling** — UUIDs, timestamps, JWTs, and other dynamic values are detected and matched with patterns instead of exact values, making tests stable across runs
-8. **Cross-Validation** — HIGH/CRITICAL static findings are probed via E2E to confirm or rule out runtime exploitability. Findings are classified as "confirmed via E2E", "not reproducible", or "static only".
-9. **Accessibility Auditing** — WCAG 2.1 Level AA checks: heading hierarchy, alt text, form labels, color contrast, keyboard navigation, ARIA landmarks, focus management
-10. **i18n Verification** — Language switching, content translation, locale URL handling, form label translation, error message localization
+1. **Agent Context Ingestion** — Claude reads `AGENTS.md` (the "README for AIs") and bundled docs to understand project conventions, testing constraints, expert patterns, and the exact Next.js version in use
+2. **Static Code Analysis** — Claude analyzes application source code for security vulnerabilities (including domain-specific patterns like HIPAA for healthcare) and functional defects, generating dynamic E2E scenarios for browser-testable findings
+3. **Optimization Analysis** — Claude identifies Next.js optimization opportunities: Partial Prerendering (PPR), suboptimal Server/Client Component boundaries, `useActionState` adoption, T-Zone optimizations, and AGENTS.md compliance
+4. **Persona Identification & Simulation** — Claude identifies user persona types from the code (auth roles, route guards, UI conditionals, data models), generates 3 distinct persona instances per type with different behavioral profiles, and simulates their journeys. Visitor personas are always generated regardless of auth system.
+5. **Chrome Extension + @vercel/next-browser (Primary)** — Claude tests pages using the Claude in Chrome extension for intelligent, adaptive exploration. When `@vercel/next-browser` is detected, uses agent-native tools for RSC payload inspection, hydration debugging, and Suspense boundary verification
+6. **Crystallization** — Chrome tests are crystallized to Playwright scripts for CI. Supports **partial crystallization** — passing steps are crystallized even when other steps fail, with `test.skip()` for failing steps.
+7. **Fallback Loop** — If crystallized Playwright tests fail (e.g., page was updated), Claude re-tests with the Chrome extension and re-crystallizes
+8. **Assertion Baseline Tracking** — Every assertion is fingerprinted and tracked across runs. Diffs detect regression coverage drift — "what did we stop checking for"
+9. **Dynamic Data Handling** — UUIDs, timestamps, JWTs, and other dynamic values are detected and matched with patterns instead of exact values, making tests stable across runs
+10. **Cross-Validation** — HIGH/CRITICAL static findings are probed via E2E to confirm or rule out runtime exploitability. Findings are classified as "confirmed via E2E", "not reproducible", or "static only".
+11. **Accessibility Auditing** — WCAG 2.1 Level AA checks: heading hierarchy, alt text, form labels, color contrast, keyboard navigation, ARIA landmarks, focus management
+12. **i18n Verification** — Language switching, content translation, locale URL handling, form label translation, error message localization
 
 ## Prerequisites
 
@@ -53,6 +55,28 @@ The credentials file format:
 
 Without auth config, the plugin tests only public pages and classifies auth-dependent steps as `skipped_no_auth` (not failures).
 
+### @vercel/next-browser (Optional — for Agent-Native Debugging)
+
+When installed, provides purpose-built tools for debugging and optimizing Next.js frontends:
+- RSC payload inspection (verify Server Components render correctly)
+- Hydration state debugging (catch hydration mismatches invisible to standard testing)
+- Suspense boundary visualization (verify PPR is working)
+- Server Action inspection (verify progressive enhancement)
+
+```bash
+npm install -D @vercel/next-browser
+```
+
+The plugin auto-detects this package and prioritizes its tools when available.
+
+### AGENTS.md (Optional — for Custom Agent Instructions)
+
+Place an `AGENTS.md` file in your project root to tell the agent how to work with your codebase:
+- Testing constraints (routes to skip, auth providers, custom rules)
+- Project philosophy (Server Components by default, specific patterns)
+- Known issues (avoid duplicate findings)
+- Expert patterns (custom validation rules the agent should enforce)
+
 ### Playwright (Optional — for Crystallization)
 
 Only needed if you want to crystallize tests for CI/CD. The plugin handles this automatically when crystallizing.
@@ -68,6 +92,15 @@ npx playwright install
 The application's dev server must be running before tests execute. The plugin checks for a server on `localhost:3000` by default. If using a different port, pass it as an argument.
 
 ## Architecture
+
+### Phase 0c: Agent Context Ingestion
+
+Before any analysis, Claude ingests project-level context:
+- **AGENTS.md**: Reads the project's "README for AIs" to understand testing constraints, project philosophy, known issues, and expert patterns
+- **Bundled Documentation**: Scans for Next.js bundled docs (`.next/docs/`, `node_modules/next/docs/`) to use version-accurate API specs
+- **@vercel/next-browser Detection**: Checks if agent-native debugging tools are installed
+
+This context flows through all subsequent phases, ensuring the agent is an expert in the specific codebase.
 
 ### Phase 1: Static Code Analysis
 
@@ -96,7 +129,18 @@ For each persona **type** detected (e.g., admin, editor, free user), Claude gene
 
 **Visitor personas are always generated** — they require no authentication and provide guaranteed persona coverage on every run. Authenticated persona journeys execute fully when auth config is provided, or execute public-route steps only when auth is not available.
 
-### Phase 3: Chrome Extension Testing (Exploratory)
+### Phase 2b: Optimization Analysis
+
+During code analysis, Claude also identifies Next.js optimization opportunities:
+- **Partial Prerendering (PPR)**: Pages with static shells blocking on dynamic data that could use Suspense + PPR for instant static shell delivery
+- **Server/Client Component Boundaries**: Client Components that should be Server Components (unnecessary JS bundle), or oversized Client Components that could be split
+- **Advanced React Patterns**: Forms using `onSubmit` instead of `useActionState` + Server Actions (missing progressive enhancement), `useEffect` data fetching instead of Server Components
+- **T-Zone Optimization**: `force-dynamic` on pages that could use ISR, missing `generateStaticParams`, suboptimal revalidation strategies
+- **AGENTS.md Compliance**: If expert patterns are defined in AGENTS.md, validates the codebase against them
+
+Optimization findings use `OPT-{N}` IDs and include impact descriptions focused on user-facing improvements (TTFB, LCP, bundle size).
+
+### Phase 3: Chrome Extension + @vercel/next-browser Testing (Exploratory)
 
 Claude uses the Chrome extension to browse your app like a real user:
 - Navigates pages, clicks elements, fills forms
@@ -106,7 +150,13 @@ Claude uses the Chrome extension to browse your app like a real user:
 - Captures screenshots and console logs as evidence
 - Executes dynamic scenarios from code analysis
 
-**Why Chrome first?** Chrome extension tests are resilient to UI changes because Claude uses visual understanding and natural language element descriptions rather than brittle CSS selectors.
+When `@vercel/next-browser` is detected, Claude also uses agent-native tools:
+- **RSC payload inspection**: Verifies Server Components render correctly on the server
+- **Hydration state debugging**: Catches hydration mismatches invisible to standard testing
+- **Suspense boundary verification**: Confirms PPR is working (static shell renders before dynamic content)
+- **Server Action inspection**: Validates forms use progressive enhancement correctly
+
+**Why Chrome first?** Chrome extension tests are resilient to UI changes because Claude uses visual understanding and natural language element descriptions rather than brittle CSS selectors. `@vercel/next-browser` adds Next.js-specific deep inspection that standard tools cannot provide.
 
 ### Phase 4: Crystallization (Playwright Codegen)
 
@@ -213,6 +263,7 @@ qa-reports/
         ├── screenshots/
         ├── flows/
         │   ├── code-analysis.md
+        │   ├── optimization.md
         │   ├── personas.md
         │   ├── accessibility.md
         │   ├── i18n.md
@@ -237,7 +288,7 @@ qa-reports/
 - `personas.json` — Detected persona types and instances with journeys
 - `summary.md` — Aggregate pass/fail summary with coverage drift and persona sections
 - `screenshots/` — All captured screenshots
-- `flows/` — Per-flow detailed reports (code-analysis.md, personas.md, accessibility.md, i18n.md, etc.)
+- `flows/` — Per-flow detailed reports (code-analysis.md, optimization.md, personas.md, accessibility.md, i18n.md, etc.)
 - `issues/INDEX.md` — Sortable issue table with summary-by-severity, summary-by-source, quick filters
 - `issues/{ID}.md` — One standalone Jira-ready file per issue
 

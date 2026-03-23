@@ -1,7 +1,7 @@
 {
   "name": "qa-plugin",
-  "version": "0.7.0",
-  "description": "End-to-end QA testing for web applications with static code analysis, persona simulation, Chrome extension testing, Playwright crystallization, assertion baseline tracking, dynamic data handling, accessibility auditing, and i18n verification",
+  "version": "0.8.0",
+  "description": "Agent-native QA and optimization for Next.js applications — static code analysis, persona simulation, Chrome extension testing, @vercel/next-browser integration, PPR/RSC optimization, AGENTS.md support, Playwright crystallization, assertion baseline tracking, and i18n verification",
   "author": {
     "name": "Evolving Agents Labs"
   },
@@ -14,6 +14,13 @@
     "chrome-extension",
     "playwright",
     "nextjs",
+    "agent-native",
+    "vercel-next-browser",
+    "agents-md",
+    "optimization",
+    "ppr",
+    "rsc",
+    "server-components",
     "code-analysis",
     "security",
     "hipaa",

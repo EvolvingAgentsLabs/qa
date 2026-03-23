@@ -1,6 +1,6 @@
 # Next.js Testing Patterns
 
-Reference for Next.js route conventions and common testing patterns.
+Reference for Next.js route conventions, common testing patterns, and **agent-native patterns** for Next.js 16.2+.
 
 ## Route Discovery
 
@@ -103,3 +103,162 @@ Things to check:
 - Images and media scale appropriately
 - Touch targets are adequately sized on mobile
 - Text remains readable at all sizes
+
+## Agent-Native Patterns (Next.js 16.2+)
+
+Next.js 16.2 introduces "agent-native" capabilities — features designed for AI agents to understand, debug, and optimize Next.js applications. These patterns go beyond bug-finding into expert-level optimization.
+
+### AGENTS.md
+
+The "README for AIs." A file in the project root that tells agents how to work with the codebase.
+
+```
+AGENTS.md → Project root
+```
+
+**What to extract**:
+- Testing constraints (routes to skip, auth providers, custom rules)
+- Project philosophy (Server Components by default, specific patterns)
+- Known issues (avoid duplicate findings)
+- Expert patterns (custom validation rules the agent should enforce)
+
+**Compliance check**: If `AGENTS.md` defines patterns (e.g., "all API routes use `withAuth()`"), the CodeAnalysisAgent should validate compliance.
+
+### Partial Prerendering (PPR)
+
+PPR serves a static shell instantly while streaming dynamic content via Suspense boundaries.
+
+**Configuration** (`next.config.js`):
+```javascript
+experimental: {
+  ppr: true  // or 'incremental' for per-route opt-in
+}
+```
+
+**Correct pattern**:
+```tsx
+// Static shell renders instantly, dynamic content streams
+export default function Dashboard() {
+  return (
+    <div>
+      <Header />           {/* Static — renders at build time */}
+      <Sidebar />          {/* Static */}
+      <Suspense fallback={<DashboardSkeleton />}>
+        <DashboardStats />  {/* Dynamic — streams after shell */}
+      </Suspense>
+    </div>
+  )
+}
+```
+
+**Anti-pattern** (entire page waits for data):
+```tsx
+export default async function Dashboard() {
+  const stats = await fetchStats()  // Blocks the entire page
+  return <div><Header /><Sidebar /><Stats data={stats} /></div>
+}
+```
+
+**Test targets**:
+- Static shell renders before dynamic content (use `@vercel/next-browser` `inspect_suspense_boundaries`)
+- Suspense fallback is visible briefly during streaming
+- Page is interactive before all data loads
+
+### Server/Client Component Boundaries
+
+**Default**: Server Components (no `"use client"`)
+**Client Components**: Only for interactivity (hooks, event handlers, browser APIs)
+
+**Correct patterns**:
+```tsx
+// Server Component (default) — no "use client"
+export default async function UserProfile({ id }) {
+  const user = await getUser(id)
+  return <Profile user={user} />
+}
+
+// Client Component — only for interactive parts
+"use client"
+export function LikeButton({ postId }) {
+  const [liked, setLiked] = useState(false)
+  return <button onClick={() => setLiked(!liked)}>Like</button>
+}
+```
+
+**Anti-patterns to detect**:
+- `"use client"` on files that don't use hooks or event handlers
+- Large Client Components with static sections (should be split)
+- Data fetching in `useEffect` instead of Server Components
+- Client Components wrapping Server Components (should use `children` pattern)
+
+### useActionState (Progressive Enhancement)
+
+Forms should use `useActionState` with Server Actions for progressive enhancement — they work without JavaScript.
+
+**Correct pattern**:
+```tsx
+"use client"
+import { useActionState } from "react"
+import { submitForm } from "./actions"
+
+export function ContactForm() {
+  const [state, formAction, isPending] = useActionState(submitForm, null)
+  return (
+    <form action={formAction}>
+      <input name="email" required />
+      <button disabled={isPending}>
+        {isPending ? "Sending..." : "Submit"}
+      </button>
+      {state?.error && <p>{state.error}</p>}
+    </form>
+  )
+}
+```
+
+**Anti-pattern** (requires JavaScript):
+```tsx
+"use client"
+export function ContactForm() {
+  const handleSubmit = (e) => {
+    e.preventDefault()  // Form breaks without JS
+    fetch("/api/contact", { method: "POST", body: new FormData(e.target) })
+  }
+  return <form onSubmit={handleSubmit}>...</form>
+}
+```
+
+**Test targets**:
+- Form submits with JavaScript disabled (progressive enhancement)
+- Pending state shows during submission
+- Error state displays on failure
+- Use `@vercel/next-browser` `inspect_server_actions` to verify Server Action binding
+
+### T-Zone (Transition Zone) Optimizations
+
+Components in the zone between static and dynamic can be tuned for better performance.
+
+**What to check**:
+- `force-dynamic` or `revalidate: 0` on pages that could use ISR
+- Dynamic routes without `generateStaticParams` for common values
+- Missing `revalidatePath` / `revalidateTag` after mutations (stale data)
+- Layouts that re-render on navigation (missing proper layout structure)
+
+**Grep patterns**:
+```
+force-dynamic             → Could this be ISR instead?
+revalidate = 0            → No caching at all — intentional?
+export const dynamic      → Check value and assess appropriateness
+no-store                  → Fetch never cached — is this needed?
+```
+
+### @vercel/next-browser Integration
+
+Agent-native debugging tool for Next.js. When installed, provides:
+- RSC payload inspection (verify Server Components render correctly)
+- Hydration state debugging (catch hydration mismatches)
+- Suspense boundary visualization (verify PPR working)
+- Server Action inspection (verify progressive enhancement)
+
+**Detection**: Check `node_modules/@vercel/next-browser/package.json`
+
+See `system_files/ChromeExtensionTools.md` for the full tool reference.

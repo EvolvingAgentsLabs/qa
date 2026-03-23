@@ -1,6 +1,6 @@
 # QA Plugin for Claude Code
 
-Autonomous QA testing for web applications. Analyzes your source code, identifies user personas, tests through a real browser, tracks assertion coverage across runs, and crystallizes passing tests to Playwright for CI.
+Agent-native QA and optimization for Next.js applications. Ingests `AGENTS.md` and bundled docs to become an expert in your exact codebase, analyzes source code for bugs **and** optimization opportunities (PPR, Server/Client boundaries, advanced React patterns), identifies user personas, tests through a real browser with `@vercel/next-browser` support, tracks assertion coverage across runs, and crystallizes passing tests to Playwright for CI.
 
 ```
 /qa
@@ -12,13 +12,14 @@ That's it. One command. Claude reads your code, finds vulnerabilities and bugs, 
 
 ```mermaid
 flowchart TD
-    A["/qa"] --> B["Route Discovery"]
-    B --> C["Code Analysis\n(security + functional)"]
+    A["/qa"] --> AC["Agent Context\n(AGENTS.md + bundled docs)"]
+    AC --> B["Route Discovery"]
+    B --> C["Code Analysis + Optimization\n(security + functional + PPR/RSC)"]
     C --> P["Persona Identification\n(roles, guards, UI)"]
     P --> D{"Crystallized\nPlaywright exists?"}
 
     D -- "Yes" --> E["Run Playwright\n(fast CI path)"]
-    D -- "No" --> F["Chrome Extension\n+ dynamic scenarios\n+ persona journeys"]
+    D -- "No" --> F["Chrome Extension\n+ @vercel/next-browser\n+ dynamic scenarios\n+ persona journeys"]
 
     E -- "Pass" --> BL["Baseline Diff\n(coverage drift)"]
     E -- "Fail" --> G["Fallback to Chrome"]
@@ -30,22 +31,23 @@ flowchart TD
     G -- "Fail" --> BL
     I --> BL
 
-    BL --> R["Report\n(enriched bugs + personas\n+ coverage trend\n+ Jira-ready issue files)"]
+    BL --> R["Report\n(bugs + optimizations\n+ personas + coverage\n+ Jira-ready issues)"]
 ```
 
-### The Nine Phases
+### The Eleven Phases
 
 | Phase | What happens |
 |-------|-------------|
 | **0. Baseline Load** | Loads assertion baseline from previous runs to track coverage drift |
 | **0b. Run Directory** | Creates timestamped run folder (`qa-reports/runs/2026-03-21_14-30-00/`) to preserve history |
+| **0c. Agent Context** | Reads `AGENTS.md` + bundled docs to understand project conventions, testing constraints, and Next.js version |
 | **1. Route Discovery** | Scans your Next.js project for all page and API routes |
-| **2. Code Analysis + Personas** | Static analysis for security/functional issues, identifies user persona types from code, generates 3 persona instances per type |
-| **3. Browser Testing** | Playwright-first for crystallized flows, Chrome extension for new/failed flows |
+| **2. Code Analysis + Optimization + Personas** | Static analysis for security/functional issues, **Next.js optimization analysis** (PPR, RSC boundaries, advanced React patterns), identifies user persona types from code, generates 3 persona instances per type |
+| **3. Browser Testing** | Playwright-first for crystallized flows, Chrome extension + **@vercel/next-browser** for new/failed flows |
 | **4. Persona Simulation** | Executes persona journeys — methodical admins, impatient editors, confused visitors |
 | **5. Crystallization** | Converts passing Chrome tests to Playwright scripts with dynamic data-aware assertions |
 | **6. Baseline Update** | Diffs assertions against baseline, detects regression coverage drift |
-| **7. Reporting** | Generates enriched bug reports, persona insights, coverage trends, individual issue files |
+| **7. Reporting** | Generates enriched bug reports, **optimization suggestions**, persona insights, coverage trends, individual issue files |
 | **8. Finalize** | Updates run metadata, writes `latest-run.json` pointer |
 
 ## Installation
@@ -62,6 +64,8 @@ flowchart TD
 - Google Chrome or Microsoft Edge
 - A running dev server
 - (Optional) `@playwright/test` for CI
+- (Optional) `@vercel/next-browser` for agent-native RSC/hydration inspection (Next.js 16.2+)
+- (Optional) `AGENTS.md` in project root for custom testing constraints and project context
 
 ## Quick Start
 
@@ -93,15 +97,21 @@ QA Testing Complete
 Overall Status: FAIL
 Pass Rate: 91.2%
 Run #3 | Coverage Score: 100.0%
+Agent Context: AGENTS.md loaded | Next.js 16.2.0 (bundled docs)
 
 Code Analysis:
   Security: 2 findings (1 high, 1 medium)
   Functional: 3 findings (1 high, 2 low)
   Dynamic E2E scenarios: 3 generated, 2 passed, 1 failed
 
+Optimization:
+  PPR opportunities: 2 pages could benefit from Partial Prerendering
+  Component boundaries: 1 unnecessary Client Component detected
+  React patterns: 2 forms could use useActionState for progressive enhancement
+
 Flows:
   Navigation: PASS (8/8 steps) [crystallized]
-  Forms:      FAIL (6/7 steps — email validation missing) [chrome]
+  Forms:      FAIL (6/7 steps — email validation missing) [chrome + @vercel/next-browser]
   Auth:       PASS (5/5 steps) [crystallized]
   Responsive: PASS (9/9 steps) [crystallized]
 
@@ -131,6 +141,10 @@ Critical Issues:
   1. [SEC-001] XSS via dangerouslySetInnerHTML in CommentSection.tsx:42
   2. [E2E-forms-003] Email field accepts invalid format on /contact
   3. [PERSONA-admin-2-003] User creation submits without required fields
+
+Expert Optimizations:
+  1. [OPT-001] /dashboard could use PPR — static shell in 0ms vs 800ms current TTFB
+  2. [OPT-003] ContactForm should use useActionState for progressive enhancement
 ```
 
 ### Test a specific flow
@@ -252,6 +266,16 @@ This answers the question every QA tool misses: **"what did we stop checking for
 | **Null refs** | Unguarded `.map()` on undefined, destructuring without defaults |
 | **Race conditions** | Stale closures in setState, missing AbortController in useEffect |
 | **Missing validation** | Form submission without checks, API routes without schema validation |
+
+### Optimization Analysis (Next.js)
+
+| Category | Examples |
+|----------|---------|
+| **PPR opportunities** | Pages with static shells blocking on dynamic data — should use Suspense + PPR |
+| **Component boundaries** | Client Components that should be Server Components, oversized Client Components to split |
+| **useActionState** | Forms using `onSubmit` + `preventDefault` instead of progressive Server Actions |
+| **T-Zone optimization** | `force-dynamic` on pages that could use ISR, missing `generateStaticParams` |
+| **Agent readiness** | Missing `AGENTS.md`, no `@vercel/next-browser`, PPR not enabled |
 
 ### Browser Testing (E2E)
 
@@ -442,3 +466,5 @@ Copy `system_files/TestFlowTemplate.md` to `skills/test-your-flow.md` and custom
 - Google Chrome or Microsoft Edge
 - A running dev server for the target application
 - (Optional) `@playwright/test` for running crystallized scripts in CI
+- (Optional) `@vercel/next-browser` for RSC/hydration inspection (Next.js 16.2+)
+- (Optional) `AGENTS.md` in project root for custom agent instructions

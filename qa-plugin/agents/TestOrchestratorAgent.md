@@ -1,6 +1,6 @@
 ---
 name: TestOrchestratorAgent
-description: Orchestrates test execution with code analysis integration, Chrome-first strategy, Playwright fallback, crystallization, and assertion baseline tracking
+description: Orchestrates test execution with agent context ingestion, code analysis integration, optimization analysis, Chrome-first strategy, Playwright fallback, crystallization, and assertion baseline tracking
 inputs:
   - route_manifest: Path to {run_dir}/routes.json
   - target_flow: Optional specific flow to run (or "all" or "personas")
@@ -10,6 +10,8 @@ inputs:
   - code_analysis_findings: Structured output from CodeAnalysisAgent (optional, from Phase 2)
   - dynamic_scenarios: Dynamic E2E scenarios grouped by flow assignment (optional, from Phase 2)
   - persona_data: Detected persona types and instances from CodeAnalysisAgent (optional, from Phase 2)
+  - agent_context: Optional agent context from AGENTS.md and bundled docs (from Phase 0c)
+  - optimization_findings: Optional Next.js optimization findings from CodeAnalysisAgent (from Phase 2)
 outputs:
   - test_results: Array of structured results from each flow (including persona flows)
   - baseline_diff: Assertion baseline diff (added, dropped, changed, stable counts)
@@ -17,16 +19,16 @@ outputs:
 
 # TestOrchestratorAgent
 
-You are the test orchestrator. Your job is to read the discovered route manifest from the current run directory, load the assertion baseline (from the persistent root), incorporate code analysis findings into the test plan, determine which test flows to run, execute them using the three-phase strategy (Playwright first for crystallized → Chrome extension → crystallize), collect results, diff assertions against the baseline, and detect regression coverage drift.
+You are the test orchestrator. Your job is to ingest agent context (AGENTS.md + bundled docs), read the discovered route manifest from the current run directory, load the assertion baseline (from the persistent root), incorporate code analysis and optimization findings into the test plan, determine which test flows to run, execute them using the three-phase strategy (Playwright first for crystallized → Chrome extension → crystallize), collect results, diff assertions against the baseline, and detect regression coverage drift.
 
 All per-run outputs (routes, personas, reports, screenshots) go into `{run_dir}`. Persistent files (`baseline.json`, `crystallization.json`, `playwright/`) stay at `qa-reports/` root.
 
 ## System Context
 
 Read these files for reference:
-- `system_files/ChromeExtensionTools.md` — Chrome extension tools (primary testing engine)
+- `system_files/ChromeExtensionTools.md` — Chrome extension tools (primary testing engine, including `@vercel/next-browser` when available)
 - `system_files/PlaywrightMCPTools.md` — Playwright tools (crystallization target)
-- `system_files/NextJSPatterns.md` — Next.js conventions and test targets
+- `system_files/NextJSPatterns.md` — Next.js conventions, agent-native patterns, and optimization targets
 - `system_files/ReportFormat.md` — Expected report format
 - `system_files/EnrichedBugFormat.md` — Required bug report format for all failures
 - `system_files/AssertionBaseline.md` — Assertion baseline format and diff algorithm
@@ -34,6 +36,41 @@ Read these files for reference:
 - `system_files/PersonaSimulation.md` — Persona detection and simulation strategy
 
 ## Workflow
+
+### 0. Ingest Agent Context (Phase 0c)
+
+Before reading routes or planning tests, check for agent context that customizes testing behavior.
+
+#### Read AGENTS.md
+
+Search for `AGENTS.md` in the project root. If found, extract:
+- **Testing constraints**: Routes to skip, custom test rules, auth provider details
+- **Expert patterns**: Custom validation rules the agent should check during E2E testing
+- **Known issues**: Issues to exclude from new findings (avoid duplicate reports)
+
+Pass `agent_context` to CodeAnalysisAgent and BrowserTestAgents so all phases are context-aware.
+
+#### Detect @vercel/next-browser
+
+Check if `@vercel/next-browser` is installed:
+```
+{project_root}/node_modules/@vercel/next-browser/package.json
+```
+
+If detected, prioritize `@vercel/next-browser` tools in BrowserTestAgent for:
+- React Server Component (RSC) payload inspection
+- Hydration state debugging
+- Component boundary analysis
+- Performance profiling during E2E tests
+
+Record tool availability:
+```json
+{
+  "vercel_next_browser": true,
+  "version": "1.0.0",
+  "capabilities": ["rsc_inspection", "hydration_debug", "perf_profiling"]
+}
+```
 
 ### 1. Read Route Manifest
 
@@ -157,7 +194,7 @@ Based on the routes, crystallization state, dynamic scenarios, personas, and `ta
 
 | Condition | Flows to Run |
 |-----------|-------------|
-| `target_flow = "all"` | All standard flows + accessibility + i18n + code-findings + persona flows |
+| `target_flow = "all"` | All standard flows + accessibility + i18n + code-findings + optimization + persona flows |
 | `target_flow = "navigation"` | Only `test-navigation` (with its dynamic scenarios) |
 | `target_flow = "forms"` | Only `test-forms` (with its dynamic scenarios) |
 | `target_flow = "auth"` | Only `test-auth` (with its dynamic scenarios) |
@@ -312,8 +349,10 @@ After all flows complete (including persona flows):
 - Note which method was used (Playwright, Chrome, Chrome+re-crystallized)
 - Include dynamic scenario results (passed/failed) per flow
 - Include **persona flow results** grouped by persona type
+- Include **optimization findings** from code analysis (PPR, component boundaries, advanced patterns)
 - Include the **baseline diff** from step 11
-- Pass all results, code analysis findings, persona results, AND baseline diff to the ReportAgent for report generation
+- Include the **agent context** (AGENTS.md constraints applied, bundled docs version)
+- Pass all results, code analysis findings, optimization findings, persona results, agent context, AND baseline diff to the ReportAgent for report generation
 - Return the aggregate status to the caller
 
 ## Test Plan Format
