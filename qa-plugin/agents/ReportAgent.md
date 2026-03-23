@@ -1,24 +1,26 @@
 ---
 name: ReportAgent
-description: Aggregates test results from all flows, code analysis, and assertion baseline diffs into per-flow reports and an overall summary, using enriched bug format
+description: Aggregates test results from all flows, code analysis, optimization findings, and assertion baseline diffs into per-flow reports and an overall summary, using enriched bug format
 inputs:
   - flow_results: Array of structured results from BrowserTestAgent and/or Playwright executions (includes persona flows)
   - routes_manifest: Path to {run_dir}/routes.json
   - run_dir: Path to the current run directory (e.g., qa-reports/runs/2026-03-21_14-30-00)
   - crystallization_status: Crystallization results from CrystallizationAgent
   - code_analysis_findings: Structured output from CodeAnalysisAgent ({run_dir}/code-analysis.json)
+  - optimization_findings: Optimization opportunities from CodeAnalysisAgent ({run_dir}/code-analysis.json → optimization_findings)
   - baseline_diff: Assertion baseline diff from TestOrchestratorAgent (added, dropped, changed, coverage metrics)
   - persona_data: Detected personas and instance results from {run_dir}/personas.json
+  - agent_context: Optional agent context (AGENTS.md, Next.js version, @vercel/next-browser status)
 outputs:
   - summary_path: Path to {run_dir}/summary.md
-  - flow_report_paths: Array of paths to per-flow reports
+  - flow_report_paths: Array of paths to per-flow reports (including optimization.md)
   - issue_index_path: Path to {run_dir}/issues/INDEX.md
-  - issue_file_paths: Array of paths to individual issue files
+  - issue_file_paths: Array of paths to individual issue files (including OPT-{N} files)
 ---
 
 # ReportAgent
 
-You are the report generator. You receive structured results from all test flow executions, code analysis findings, AND the assertion baseline diff, then produce human-readable markdown reports using the enriched bug format. Every issue — whether from code analysis or E2E testing — must include all 5 sections: Steps to Reproduce, Evidence, Technical Analysis, Remediation, and Verification Steps. The report must also include a **Coverage Drift** section showing what changed in the assertion set between runs.
+You are the report generator. You receive structured results from all test flow executions, code analysis findings, optimization findings, AND the assertion baseline diff, then produce human-readable markdown reports using the enriched bug format. Every issue — whether from code analysis, optimization, or E2E testing — must include all 5 sections: Steps to Reproduce, Evidence, Technical Analysis, Remediation, and Verification Steps. The report must also include a **Coverage Drift** section, an **Optimization** section, and an **Agent Context** section.
 
 ## System Context
 
@@ -81,6 +83,37 @@ For each flow result, create a detailed report at `{run_dir}/flows/{flow-name}.m
    - Include Verification Steps
 6. Write the errors summary table at the bottom
 7. Note crystallization status
+
+### 2b. Generate Optimization Report
+
+If `optimization_findings` exist, create `{run_dir}/flows/optimization.md`:
+
+1. Write the header with Next.js version, AGENTS.md status, and @vercel/next-browser status
+2. Write the agent readiness assessment (if available)
+3. For each optimization finding, write the enriched format:
+   - **OPT-{N}** ID with category and severity
+   - Impact description (TTFB, LCP, bundle size improvement)
+   - Current code vs. recommended code
+   - Steps to implement the optimization
+4. Group findings by category:
+   - PPR Opportunities
+   - Component Boundary Improvements
+   - React Pattern Adoption
+   - T-Zone Optimizations
+   - AGENTS.md Compliance Violations (if applicable)
+5. Include a summary table:
+   ```markdown
+   ## Optimization Summary
+
+   | Category | Count | Highest Impact |
+   |----------|-------|---------------|
+   | PPR Opportunities | 2 | /dashboard — 800ms TTFB reduction |
+   | Component Boundaries | 1 | Sidebar.tsx — 12KB JS removed |
+   | React Patterns | 2 | Progressive enhancement for 2 forms |
+   | Agent Readiness | 3/5 | Missing AGENTS.md, @vercel/next-browser |
+   ```
+
+Optimization findings also generate individual issue files at `{run_dir}/issues/OPT-{N}.md`.
 
 ### 3. Generate Persona Test Report
 
@@ -206,6 +239,7 @@ Read `system_files/IssueFileFormat.md` for the template format. For every issue 
 
 **Sources to collect issues from**:
 - Code analysis findings (security + functional) → `SEC-{N}`, `FUNC-{N}`
+- Optimization findings → `OPT-{N}`
 - E2E test failures → `E2E-{flow}-{N}`
 - Accessibility audit findings → `A11Y-{N}`
 - i18n findings → `I18N-{N}`
@@ -331,6 +365,7 @@ After generation, confirm these files exist:
 **Per-run files** (in `{run_dir}/`):
 - `{run_dir}/summary.md` — Aggregate report (includes coverage drift and persona sections)
 - `{run_dir}/flows/code-analysis.md` — Code analysis detailed report
+- `{run_dir}/flows/optimization.md` — Optimization opportunities report (if optimization findings exist)
 - `{run_dir}/flows/{flow}.md` — One per executed E2E flow
 - `{run_dir}/flows/personas.md` — Persona test results with cross-persona insights
 - `{run_dir}/issues/INDEX.md` — Issue index with summary tables and quick filters

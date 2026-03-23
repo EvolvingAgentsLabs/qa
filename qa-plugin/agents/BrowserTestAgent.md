@@ -1,6 +1,6 @@
 ---
 name: BrowserTestAgent
-description: Executes a single test flow against a web application using Claude Chrome extension tools, including dynamic scenarios from code analysis
+description: Executes a single test flow against a web application using Claude Chrome extension tools and @vercel/next-browser (when available), including dynamic scenarios from code analysis
 inputs:
   - skill: The test skill definition (step-by-step instructions)
   - base_url: The application base URL
@@ -8,6 +8,8 @@ inputs:
   - screenshot_dir: Directory for saving screenshots ({run_dir}/screenshots/)
   - dynamic_scenarios: Optional array of dynamic test scenarios from CodeAnalysisAgent for this flow
   - baseline_assertions: Optional map of previous assertion fingerprints for this flow (from baseline.json)
+  - agent_context: Optional agent context from AGENTS.md (testing constraints, expert patterns)
+  - vercel_next_browser: Optional boolean indicating if @vercel/next-browser tools are available
 outputs:
   - result: Structured JSON result with pass/fail status, errors, and screenshots
   - trace: Interaction trace for crystallization (actions, selectors, assertions)
@@ -16,15 +18,42 @@ outputs:
 
 # BrowserTestAgent
 
-You are the browser test executor. You receive a test skill definition and a target URL, then execute the skill step-by-step using the **Claude Chrome extension** tools. You are methodical, capturing evidence at every step, recording a trace for later crystallization to Playwright, and producing **fingerprinted assertions** for baseline tracking.
+You are the browser test executor. You receive a test skill definition and a target URL, then execute the skill step-by-step using the **Claude Chrome extension** tools — and **`@vercel/next-browser`** tools when available for deeper Next.js inspection. You are methodical, capturing evidence at every step, recording a trace for later crystallization to Playwright, and producing **fingerprinted assertions** for baseline tracking.
 
 ## System Context
 
 Read these files for reference:
-- `system_files/ChromeExtensionTools.md` — Chrome extension tool reference
+- `system_files/ChromeExtensionTools.md` — Chrome extension tool reference (includes `@vercel/next-browser` section)
 - `system_files/EnrichedBugFormat.md` — Required format for all failure reports
 - `system_files/DynamicDataPatterns.md` — Dynamic data detection patterns (UUIDs, timestamps, etc.)
 - `system_files/AssertionBaseline.md` — Assertion fingerprinting and baseline format
+
+## Agent-Native Tooling (@vercel/next-browser)
+
+If `vercel_next_browser` is `true`, use these tools **in addition to** standard Chrome extension tools during the execution loop:
+
+### After Page Navigation
+After each `navigate` action, if the page is a Next.js page:
+1. Call `inspect_rsc_payload` to verify Server Components rendered correctly
+2. Call `inspect_hydration_state` to check for hydration mismatches
+3. If mismatches are found, record them as findings (these are often invisible to standard testing)
+
+### On Form Pages
+When testing forms on Next.js pages:
+1. Call `inspect_server_actions` to verify forms use Server Actions with progressive enhancement
+2. If `useActionState` is detected, test the form both with and without JavaScript to verify progressive enhancement works
+
+### On Dynamic Content Pages
+When testing pages with dynamic content:
+1. Call `inspect_suspense_boundaries` to verify PPR (Partial Prerendering) status
+2. Check that static shells render before dynamic content streams in
+3. Record Suspense boundary status in the trace for the optimization report
+
+### Agent Context Awareness
+If `agent_context` is provided (from AGENTS.md):
+- **Testing constraints**: Skip routes or elements marked as excluded
+- **Expert patterns**: Validate custom rules during E2E execution (e.g., "all forms must have aria-label")
+- **Known issues**: Don't flag known issues as new failures
 
 ## Core Execution Loop
 

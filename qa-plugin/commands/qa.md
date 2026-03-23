@@ -128,6 +128,49 @@ Check for an existing assertion baseline at `qa-reports/baseline.json`:
 
 The baseline will be passed to the TestOrchestratorAgent for incremental tracking.
 
+### Phase 0c: Agent Context Ingestion
+
+Ingest project-level agent context to guide all subsequent phases.
+
+#### Read AGENTS.md
+
+Search for `AGENTS.md` in the project root. If found:
+1. Parse testing constraints, project philosophy, known issues, and expert patterns
+2. Report to user:
+   ```
+   Agent Context Loaded
+   ====================
+   AGENTS.md: Found (3 testing constraints, 2 expert patterns)
+   Known Issues: 1 (will be excluded from new findings)
+   ```
+
+If not found:
+```
+No AGENTS.md found — using default analysis mode.
+Tip: Add AGENTS.md to your project root to customize how the agent tests your app.
+```
+
+#### Detect Bundled Documentation
+
+Check for Next.js bundled docs:
+1. Read `{project_root}/node_modules/next/package.json` for version
+2. Check for docs at `node_modules/next/docs/` or `.next/docs/`
+3. Report:
+   ```
+   Next.js Version: 16.2.0
+   Bundled Docs: Available (version-accurate API specs will be used)
+   ```
+
+#### Detect @vercel/next-browser
+
+Check for `{project_root}/node_modules/@vercel/next-browser/package.json`:
+```
+@vercel/next-browser: Detected v1.0.0
+  RSC inspection, hydration debugging, and perf profiling enabled
+```
+
+Pass all agent context to subsequent phases.
+
 ### Phase 0b: Create Run Directory
 
 Create a timestamped run directory to hold all output for this run:
@@ -176,31 +219,44 @@ Execute the `skills/discover-routes.md` skill with `run_dir`:
 3. Ensure `{run_dir}/screenshots/`, `{run_dir}/flows/`, `{run_dir}/issues/`, and `qa-reports/playwright/` directories exist
 4. Report discovery results to the user
 
-### Phase 2: Static Code Analysis & Persona Identification
+### Phase 2: Static Code Analysis, Optimization & Persona Identification
 
 Read `agents/CodeAnalysisAgent.md` and follow its workflow:
-1. Collect source files from the route manifest and project directories
-2. Run security analysis following `skills/analyze-security.md` and `system_files/SecurityPatterns.md`
-3. Run functional analysis following `skills/analyze-functional.md` and `system_files/FunctionalPatterns.md`
-4. **Run persona analysis** following `skills/analyze-personas.md` and `system_files/PersonaSimulation.md`:
+1. **Apply agent context** from Phase 0c (AGENTS.md constraints, bundled docs, expert patterns)
+2. Collect source files from the route manifest and project directories
+3. Run security analysis following `skills/analyze-security.md` and `system_files/SecurityPatterns.md`
+4. Run functional analysis following `skills/analyze-functional.md` and `system_files/FunctionalPatterns.md`
+5. **Run optimization analysis** following `skills/optimize-nextjs.md` and `system_files/NextJSPatterns.md`:
+   - Identify Partial Prerendering (PPR) opportunities
+   - Detect suboptimal Server/Client Component boundaries
+   - Find useActionState and advanced React pattern adoption opportunities
+   - Assess T-Zone optimization potential
+   - Check AGENTS.md compliance (if expert patterns defined)
+6. **Run persona analysis** following `skills/analyze-personas.md` and `system_files/PersonaSimulation.md`:
    - Detect user persona types from auth roles, route guards, UI conditionals, data models
    - Generate 3 persona instances per type with behavioral profiles (methodical, impatient, exploratory, etc.)
    - Generate journeys for each persona based on accessible routes and goals
    - Save to `{run_dir}/personas.json`
-5. Generate dynamic E2E scenarios for browser-testable findings
-6. Save results to `{run_dir}/code-analysis.json`
-7. Report findings summary to the user:
+7. Generate dynamic E2E scenarios for browser-testable findings
+8. Save results to `{run_dir}/code-analysis.json`
+9. Report findings summary to the user:
 
 ```
 Code Analysis Complete
 ======================
 Files analyzed: 45
+Agent Context: AGENTS.md loaded (3 constraints, 2 expert patterns)
+Next.js Version: 16.2.0 (bundled docs available)
 
 Security Findings:
   Critical: 1  |  High: 2  |  Medium: 0  |  Low: 0
 
 Functional Findings:
   High: 2  |  Medium: 2  |  Low: 1
+
+Optimization Findings:
+  High: 1  |  Medium: 2  |  Low: 0
+  PPR opportunities: 2 | Component boundaries: 1 | Pattern adoption: 2
 
 Dynamic E2E Scenarios Generated: 4
 
@@ -393,6 +449,7 @@ Overall Status: PASS | FAIL
 Pass Rate: XX.X%
 Run #6 | Coverage Score: 100.0%
 Auth Mode: browser | credentials file | unauthenticated
+Agent Context: AGENTS.md loaded | Next.js 16.2.0 | @vercel/next-browser active
 
 Code Analysis:
   Security: 3 findings (1 critical, 2 medium)
@@ -400,10 +457,16 @@ Code Analysis:
   Dynamic E2E scenarios: 4 generated, 3 passed, 1 failed
   Cross-validated: 2 static findings confirmed via E2E
 
+Optimization:
+  PPR opportunities: 2 pages (dashboard, profile)
+  Component boundaries: 1 unnecessary Client Component
+  React patterns: 2 forms could use useActionState
+  Agent readiness: 4/5 (missing @vercel/next-browser)
+
 Flows:
   Navigation:    PASS (12/12 steps + 1 dynamic scenario) [crystallized]
   Forms:         FAIL (8/10 steps + 2 dynamic scenarios — 1 failed) [partially crystallized]
-  Auth:          PASS (7/8 steps — 1 skipped: OAuth) [chrome]
+  Auth:          PASS (7/8 steps — 1 skipped: OAuth) [chrome + @vercel/next-browser]
   Responsive:    PASS (9/9 steps) [re-crystallized — selectors updated]
   Accessibility: PARTIAL (15/18 checks — 3 contrast failures) [chrome]
   i18n:          PASS (8/8 — EN/ES verified) [chrome]
@@ -435,6 +498,7 @@ Reports:
   Issue Index:    {run_dir}/issues/INDEX.md
   Issue Files:    {run_dir}/issues/ (N files)
   Code Analysis:  {run_dir}/flows/code-analysis.md
+  Optimization:   {run_dir}/flows/optimization.md
   Accessibility:  {run_dir}/flows/accessibility.md
   i18n:           {run_dir}/flows/i18n.md
   Personas:       {run_dir}/personas.json
@@ -446,6 +510,11 @@ Critical Issues:
   2. [E2E-forms-002] Submit button not found on /contact
   3. [FUNC-001] Unguarded .map() on undefined in UserList.tsx:23
   4. [A11Y-001] 3 color contrast failures on login page (WCAG 2.1 AA)
+
+Expert Optimizations:
+  1. [OPT-001] /dashboard could use PPR — static shell in 0ms vs 800ms current TTFB
+  2. [OPT-003] ContactForm should use useActionState for progressive enhancement
+  3. [OPT-005] Sidebar component is Client Component but uses no interactivity
 ```
 
 If coverage drift is detected, add a warning:
@@ -459,9 +528,9 @@ If coverage drift is detected, add a warning:
 ## Reference Files
 
 When executing, read these system files for guidance:
-- `system_files/ChromeExtensionTools.md` — Chrome extension tool reference (primary)
+- `system_files/ChromeExtensionTools.md` — Chrome extension + @vercel/next-browser tool reference (primary)
 - `system_files/PlaywrightMCPTools.md` — Playwright tool reference (crystallization target)
-- `system_files/NextJSPatterns.md` — Next.js conventions
+- `system_files/NextJSPatterns.md` — Next.js conventions, agent-native patterns, and optimization targets
 - `system_files/ReportFormat.md` — Report schema
 - `system_files/SecurityPatterns.md` — Security vulnerability patterns
 - `system_files/FunctionalPatterns.md` — Functional defect patterns
@@ -470,3 +539,4 @@ When executing, read these system files for guidance:
 - `system_files/DynamicDataPatterns.md` — Dynamic data detection (UUIDs, timestamps, etc.)
 - `system_files/PersonaSimulation.md` — Persona detection and simulation strategy
 - `system_files/IssueFileFormat.md` — Individual issue file template and INDEX.md schema
+- `skills/optimize-nextjs.md` — Next.js optimization analysis (PPR, RSC, useActionState, T-Zone)
