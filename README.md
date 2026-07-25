@@ -1,5 +1,9 @@
 # QA Plugin for Claude Code
 
+<p align="center">
+  <img src="docs/img/qa.jpg" alt="A column of checks with one gone, and nothing else pointing at the gap" width="100%">
+</p>
+
 Autonomous QA testing for web applications. Analyzes your source code, identifies user personas, tests through a real browser, tracks assertion coverage across runs, and crystallizes passing tests to Playwright for CI.
 
 ```
